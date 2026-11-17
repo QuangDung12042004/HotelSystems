@@ -1,62 +1,58 @@
-import { useMemo } from 'react'
-import { useQueryState } from 'nuqs'
+import React from 'react';
+import { useQueryState, parseAsInteger } from 'nuqs';
+import { RoomStatus } from '../types/room.types';
 
-import { RoomGrid } from './RoomGrid'
-import type { Room } from '../types'
-import { roomStatuses } from '../types'
+export const RoomFilter: React.FC = () => {
+    // Đồng bộ trực tiếp với ?floor=...&status=... trên thanh URL trình duyệt
+    const [floor, setFloor] = useQueryState('floor', parseAsInteger);
+    const [status, setStatus] = useQueryState('status', parseAsInteger);
 
-interface RoomFilterProps {
-  rooms: Room[]
-}
+    return (
+        <div className="flex flex-wrap items-center gap-4 bg-white p-4 rounded-lg shadow-sm border border-slate-200 mb-6">
+            <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Lọc theo tầng (URL State)
+                </label>
+                <select
+                    value={floor ?? ''}
+                    onChange={(e) => setFloor(e.target.value ? Number(e.target.value) : null)}
+                    className="border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                    <option value="">Tất cả các tầng</option>
+                    <option value="1">Tầng 1</option>
+                    <option value="2">Tầng 2</option>
+                    <option value="3">Tầng 3</option>
+                </select>
+            </div>
 
-export const RoomFilter = ({ rooms }: RoomFilterProps) => {
-  const [floor, setFloor] = useQueryState('floor')
-  const [status, setStatus] = useQueryState('status')
+            <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    Trạng thái phòng
+                </label>
+                <select
+                    value={status ?? ''}
+                    onChange={(e) => setStatus(e.target.value ? Number(e.target.value) : null)}
+                    className="border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                    <option value="">Tất cả trạng thái</option>
+                    <option value={RoomStatus.Available}>1 - Trống (Available)</option>
+                    <option value={RoomStatus.Occupied}>2 - Đang có khách (Occupied)</option>
+                    <option value={RoomStatus.Dirty}>3 - Chờ dọn (Dirty)</option>
+                    <option value={RoomStatus.Maintenance}>4 - Bảo trì (Maintenance)</option>
+                </select>
+            </div>
 
-  const filteredRooms = useMemo(
-    () =>
-      rooms.filter(
-        (room) =>
-          (!floor || room.floor.toString() === floor) &&
-          (!status || room.status === status),
-      ),
-    [floor, rooms, status],
-  )
-
-  return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row">
-        <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-slate-700">
-          Tầng
-          <select
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            onChange={(event) => setFloor(event.target.value || null)}
-            value={floor ?? ''}
-          >
-            <option value="">Tất cả tầng</option>
-            <option value="1">Tầng 1</option>
-            <option value="2">Tầng 2</option>
-            <option value="3">Tầng 3</option>
-          </select>
-        </label>
-        <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-slate-700">
-          Trạng thái
-          <select
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            onChange={(event) => setStatus(event.target.value || null)}
-            value={status ?? ''}
-          >
-            <option value="">Tất cả trạng thái</option>
-            {roomStatuses.map((roomStatus) => (
-              <option key={roomStatus} value={roomStatus}>
-                {roomStatus}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <RoomGrid rooms={filteredRooms} />
-    </section>
-  )
-}
-
+            {(floor !== null || status !== null) && (
+                <button
+                    onClick={() => {
+                        setFloor(null);
+                        setStatus(null);
+                    }}
+                    className="mt-5 text-sm text-red-600 hover:underline font-medium"
+                >
+                    Xóa bộ lọc
+                </button>
+            )}
+        </div>
+    );
+};

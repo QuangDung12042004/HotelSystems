@@ -41,7 +41,7 @@ namespace Hotel.Application.Features.Bookings.Commands
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
             try
             {
-                // Bước 3: Kiểm tra trùng lịch đặt phòng (Overlapping)
+                //Kiểm tra trùng lịch đặt phòng (Overlapping)
                 bool hasOverlap = await _unitOfWork.Bookings.HasOverlappingBookingAsync(
                     request.RoomId,
                     request.CheckInDate,
@@ -54,7 +54,7 @@ namespace Hotel.Application.Features.Bookings.Commands
                         $"Phòng {room.RoomNumber} đã có người đặt trong khoảng từ {request.CheckInDate:dd/MM/yyyy} đến {request.CheckOutDate:dd/MM/yyyy}.");
                 }
 
-                // Bước 4: Tạo Booking với giá chụp lại (Snapshot) từ BasePricePerNight của phòng hiện tại
+                //Tạo Booking với giá chụp lại (Snapshot) từ BasePricePerNight của phòng hiện tại
                 var booking = new Booking(
                     request.RoomId,
                     request.GuestName,

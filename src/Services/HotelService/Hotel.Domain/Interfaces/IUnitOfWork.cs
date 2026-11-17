@@ -12,6 +12,7 @@ namespace Hotel.Domain.Interfaces
         IGenericRepository<RoomType> RoomTypes { get; }
         IRoomRepository Rooms { get; }
         IBookingRepository Bookings { get; }
+        IUserRepository Users { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
         Task BeginTransactionAsync(CancellationToken cancellationToken = default);

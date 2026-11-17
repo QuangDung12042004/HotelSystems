@@ -24,6 +24,7 @@ public class RoomReadRepository : IRoomReadRepository
     {
         await using var connection = new SqlConnection(_connectionString);
 
+        //dong goi tham so floor va status
         var parameters = new DynamicParameters();
         parameters.Add("@Floor", floor, DbType.Int32);
         parameters.Add("@Status", status, DbType.Int32);

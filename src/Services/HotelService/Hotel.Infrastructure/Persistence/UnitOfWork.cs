@@ -14,10 +14,10 @@ namespace Hotel.Infrastructure.Persistence
     {
         private readonly HotelDbContext _context;
         private IDbContextTransaction? _currentTransaction;
-
         private IBookingRepository? _bookings;
         private IRoomRepository? _rooms;
         private IGenericRepository<RoomType>? _roomTypes;
+        private IUserRepository? _users;
         public UnitOfWork(HotelDbContext context)
         {
             _context = context;
@@ -25,6 +25,7 @@ namespace Hotel.Infrastructure.Persistence
         public IGenericRepository<RoomType> RoomTypes => _roomTypes ??= new GenericRepository<RoomType>(_context);
         public IBookingRepository Bookings => _bookings ??= new BookingRepository(_context);
         public IRoomRepository Rooms => _rooms ??= new RoomRepository(_context);
+        public IUserRepository Users => _users ??= new UserRepository(_context);
 
         public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {

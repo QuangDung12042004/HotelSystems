@@ -17,6 +17,7 @@ namespace Hotel.Infrastructure.Persistence
         public DbSet<RoomType> RoomTypes => Set<RoomType>();
         public DbSet<Room> Rooms => Set<Room>();
         public DbSet<Booking> Bookings => Set<Booking>();
+        public DbSet<AppUser> Users => Set<AppUser>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

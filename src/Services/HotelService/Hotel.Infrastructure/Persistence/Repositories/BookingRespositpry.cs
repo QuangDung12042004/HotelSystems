@@ -18,9 +18,10 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
         CancellationToken cancellationToken = default)
     {
         // Phòng trống khi KHÔNG có booking nào bị trùng lịch
-        return !await _dbSet.AnyAsync(
+        return await _dbSet.AnyAsync(
             b => b.RoomId == roomId
                  && b.Status != BookingStatus.Cancelled
+                 && b.Status != BookingStatus.CheckedOut
                  && b.CheckInDate < checkOutDate
                  && checkInDate < b.CheckOutDate,
             cancellationToken);

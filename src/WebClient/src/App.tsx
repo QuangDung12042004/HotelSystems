@@ -1,73 +1,82 @@
-import './index.css'
+import React, { useEffect } from 'react';
+import { useDispatch } from 'react-redux';
+import { useQueryState, parseAsInteger } from 'nuqs';
+import { openCreateRoomModal, setDefaultRoomTypeId } from './store/uiSlice';
+import { useRoomRackQuery } from '../src/features/rooms/types/api/roomQueries';
+import { RoomFilter } from './features/rooms/components/RoomFilter';
+import { RoomCard } from './features/rooms/components/RoomCard';
+import { CreateRoomModal } from './features/rooms/components/CreateRoomModal';
 
-import { useState } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+export const App: React.FC = () => {
+  const dispatch = useDispatch();
 
-import {
-  closeCreateRoomModal,
-  openCreateRoomModal,
-  type AppDispatch,
-  type RootState,
-} from './store'
-import { CreateRoomModal } from './features/rooms/components/CreateRoomModal'
-import { RoomFilter } from './features/rooms/components/RoomFilter'
-import { sampleRooms } from './features/rooms/data/rooms'
-import type { Room } from './features/rooms/types'
+  // Đọc tham số lọc từ URL thông qua nuqs
+  const [floor] = useQueryState('floor', parseAsInteger);
+  const [status] = useQueryState('status', parseAsInteger);
 
-const App = () => {
-  const dispatch = useDispatch<AppDispatch>()
-  const isCreateRoomModalOpen = useSelector(
-    (state: RootState) => state.ui.isCreateRoomModalOpen,
-  )
-  const [rooms, setRooms] = useState<Room[]>(sampleRooms)
+  // Truyền thẳng biến lọc từ URL vào TanStack Query
+  const { data: rooms, isLoading, isError, error } = useRoomRackQuery(floor, status);
 
-  const handleCreateRoom = (room: Omit<Room, 'id'>) => {
-    setRooms((currentRooms) => [
-      { ...room, id: `room-${currentRooms.length + 1}` },
-      ...currentRooms,
-    ])
-  }
+  // Tự động lấy RoomTypeId của phòng đầu tiên (nếu có) làm mặc định cho Modal tạo phòng mới
+  useEffect(() => {
+    if (rooms && rooms.length > 0) {
+      dispatch(setDefaultRoomTypeId(rooms[0].roomTypeId));
+    }
+  }, [rooms, dispatch]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
-              Front Office
-            </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Mini Room Rack
-            </h1>
-          </div>
-          <button
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-            onClick={() => dispatch(openCreateRoomModal())}
-            type="button"
-          >
-            + Tạo phòng mới
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {/* Thanh Header */}
+      <header className="bg-slate-900 text-white px-6 py-4 shadow-md flex justify-between items-center">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Danh sách phòng</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Theo dõi nhanh tình trạng phòng theo tầng và trạng thái.
+          <h1 className="text-xl font-bold tracking-tight">ASA_PMS — Sơ Đồ Phòng Lễ Tân</h1>
+          <p className="text-xs text-slate-400">
+            React + TanStack Query + nuqs + Redux + .NET 8 CQRS/Dapper
           </p>
         </div>
-        <RoomFilter rooms={rooms} />
+        <button
+          onClick={() => dispatch(openCreateRoomModal())}
+          className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
+        >
+          + Tạo Phòng Mới
+        </button>
+      </header>
+
+      {/* Nội dung chính */}
+      <main className="max-w-6xl mx-auto p-6">
+        <RoomFilter />
+
+        {isLoading && (
+          <div className="text-center py-12 text-slate-500 font-medium">
+            Đang tải sơ đồ phòng từ Stored Procedure sp_GetRoomRack...
+          </div>
+        )}
+
+        {isError && (
+          <div className="bg-red-50 border border-red-300 text-red-700 p-4 rounded-lg">
+            <p className="font-bold">Lỗi kết nối Backend:</p>
+            <p className="text-sm">{(error as Error).message}</p>
+          </div>
+        )}
+
+        {!isLoading && !isError && rooms && rooms.length === 0 && (
+          <div className="text-center py-12 bg-white rounded-lg border border-dashed border-slate-300 text-slate-500">
+            Chưa có phòng nào thỏa mãn bộ lọc. Hãy bấm "+ Tạo Phòng Mới" ở góc trên bên phải!
+          </div>
+        )}
+
+        {!isLoading && !isError && rooms && rooms.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {rooms.map((room) => (
+              <RoomCard key={room.roomId} room={room} />
+            ))}
+          </div>
+        )}
       </main>
 
-      {isCreateRoomModalOpen && (
-        <CreateRoomModal
-          onClose={() => dispatch(closeCreateRoomModal())}
-          onCreate={handleCreateRoom}
-        />
-      )}
+      <CreateRoomModal />
     </div>
-  )
-}
+  );
+};
 
-export default App
+export default App;

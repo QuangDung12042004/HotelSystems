@@ -14,7 +14,6 @@ public class GetRoomRackQueryHandler : IRequestHandler<GetRoomRackQuery, IReadOn
     {
         _roomReadRepository = roomReadRepository;
     }
-
     public async Task<IReadOnlyList<RoomRackDto>> Handle(GetRoomRackQuery request, CancellationToken cancellationToken)
     {
         return await _roomReadRepository.GetRoomRackAsync(
