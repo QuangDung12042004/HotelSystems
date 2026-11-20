@@ -1,6 +1,7 @@
-﻿using System.Net;
-using System.Text.Json;
+﻿using FluentValidation;
 using Hotel.Domain.Exceptions;
+using System.Net;
+using System.Text.Json;
 
 namespace Hotel.API.Middlewares;
 
@@ -33,20 +34,32 @@ public class AsaExceptionMiddleware
 
         int statusCode;
         string errorMessage;
+        IDictionary<string, string[]>? validationErrors = null;
 
-        if (exception is DomainException domainEx)
+        switch (exception)
         {
-            // Lỗi vi phạm quy tắc nghiệp vụ -> Trả về 400 kèm nguyên văn câu thông báo
-            statusCode = (int)HttpStatusCode.BadRequest;
-            errorMessage = domainEx.Message;
-            _logger.LogWarning("Lỗi nghiệp vụ: {Message}", domainEx.Message);
-        }
-        else
-        {
-            // Lỗi hệ thống bất ngờ -> Ghi log chi tiết nhưng chỉ trả thông báo chung về Client
-            statusCode = (int)HttpStatusCode.InternalServerError;
-            errorMessage = "Hệ thống đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
-            _logger.LogError(exception, "Lỗi hệ thống nghiêm trọng tại {Path}", context.Request.Path);
+            case ValidationException validationEx:
+                statusCode = (int)HttpStatusCode.BadRequest;
+                validationErrors = validationEx.Errors
+                    .GroupBy(e => e.PropertyName)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(e => e.ErrorMessage).Distinct().ToArray());
+                errorMessage = string.Join(" | ", validationEx.Errors.Select(e => e.ErrorMessage));
+                _logger.LogWarning("Lỗi dữ liệu đầu vào: {Message}", errorMessage);
+                break;
+
+            case DomainException domainEx:
+                statusCode = (int)HttpStatusCode.BadRequest;
+                errorMessage = domainEx.Message;
+                _logger.LogWarning("Lỗi nghiệp vụ: {Message}", domainEx.Message);
+                break;
+
+            default:
+                statusCode = (int)HttpStatusCode.InternalServerError;
+                errorMessage = "Hệ thống đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
+                _logger.LogError(exception, "Lỗi hệ thống tại {Path}", context.Request.Path);
+                break;
         }
 
         context.Response.StatusCode = statusCode;
@@ -55,10 +68,10 @@ public class AsaExceptionMiddleware
         {
             status = statusCode,
             message = errorMessage,
+            errors = validationErrors,
             timestamp = DateTime.UtcNow
         };
 
-        string jsonResult = JsonSerializer.Serialize(payload);
-        await context.Response.WriteAsync(jsonResult);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
     }
 }

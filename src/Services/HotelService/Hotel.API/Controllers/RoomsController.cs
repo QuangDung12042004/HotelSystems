@@ -9,6 +9,7 @@ namespace Hotel.API.Controllers;
 
 [ApiController]
 [Route("api/rooms")]
+[Authorize]
 public class RoomsController : ControllerBase
 {
     private readonly ISender _sender;
@@ -16,6 +17,32 @@ public class RoomsController : ControllerBase
     public RoomsController(ISender sender)
     {
         _sender = sender;
+    }
+
+    // 0. API công khai cho Website Khách hàng xem danh sách phòng (Ẩn thông tin nhạy cảm của khách đang lưu trú)
+    [AllowAnonymous]
+    [HttpGet("public")]
+    public async Task<IActionResult> GetPublicRooms(
+        [FromQuery] int? floor,
+        [FromQuery] int? status,
+        CancellationToken cancellationToken)
+    {
+        var query = new GetRoomRackQuery(floor, status);
+        var rooms = await _sender.Send(query, cancellationToken);
+        var publicRooms = rooms.Select(r => new
+        {
+            r.RoomId,
+            r.RoomNumber,
+            r.Floor,
+            r.BasePricePerNight,
+            r.RoomStatus,
+            r.RoomStatusName,
+            r.RoomTypeId,
+            r.RoomTypeName,
+            r.RoomTypeCode,
+            r.MaxOccupancy
+        });
+        return Ok(publicRooms);
     }
 
     // 1. Lấy sơ đồ phòng (Luồng Query -> chạy vào Dapper + Stored Procedure sp_GetRoomRack)
@@ -32,6 +59,7 @@ public class RoomsController : ControllerBase
     }
 
     // 2. Tạo Hạng phòng mới (Luồng Command -> chạy vào EF Core + UnitOfWork)
+    [Authorize(Roles = "Admin, Manager")]
     [HttpPost("types")]
     public async Task<IActionResult> CreateRoomType(
         [FromBody] CreateRoomTypeCommand command,
@@ -42,6 +70,7 @@ public class RoomsController : ControllerBase
     }
 
     // 3. Tạo Phòng vật lý mới
+    [Authorize(Roles = "Admin, Manager")]
     [HttpPost]
     public async Task<IActionResult> CreateRoom(
         [FromBody] CreateRoomCommand command,

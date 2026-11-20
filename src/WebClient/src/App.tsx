@@ -1,81 +1,358 @@
-import React, { useEffect } from 'react';
-import { useDispatch } from 'react-redux';
-import { useQueryState, parseAsInteger } from 'nuqs';
-import { openCreateRoomModal, setDefaultRoomTypeId } from './store/uiSlice';
-import { useRoomRackQuery } from '../src/features/rooms/types/api/roomQueries';
+import React, { useEffect, useMemo } from 'react';
+import { useQueryState, parseAsInteger, parseAsString } from 'nuqs';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAppDispatch, useAppSelector } from './store';
+import { logout } from './store/authSlice';
+import { pushToast, setDefaultRoomTypeId } from './store/uiSlice';
+import { ToastContainer } from './components/ToastContainer';
+import { AppShell } from './components/AppShell';
+import { AuthScreen } from './features/auth/AuthScreen';
+import { GuestPortal } from './features/guest/GuestPortal';
+import { RegisterStaffModal } from './features/auth/RegisterStaffModal';
+import { useRoomRackQuery } from './features/rooms/api/roomQueries';
+import {
+  RoomRackItem,
+  RoomStatus,
+  RoomTypeOption,
+} from './features/rooms/types/room.types';
+import { RoomStatsBar } from './features/rooms/components/RoomStatsBar';
 import { RoomFilter } from './features/rooms/components/RoomFilter';
 import { RoomCard } from './features/rooms/components/RoomCard';
+import { RoomTable } from './features/rooms/components/RoomTable';
+import { RoomDetailDrawer } from './features/rooms/components/RoomDetailDrawer';
+import { RoomTypesView } from './features/rooms/components/RoomTypesView';
 import { CreateRoomModal } from './features/rooms/components/CreateRoomModal';
+import { CreateRoomTypeModal } from './features/rooms/components/CreateRoomTypeModal';
+import { CheckInModal } from './features/rooms/components/CheckInModal';
+import { CheckOutModal } from './features/rooms/components/CheckOutModal';
+import { AlertCircleIcon, BedIcon, RefreshIcon } from './components/Icons';
 
 export const App: React.FC = () => {
-  const dispatch = useDispatch();
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated } = useAppSelector((state) => state.auth);
 
-  // Đọc tham số lọc từ URL thông qua nuqs
-  const [floor] = useQueryState('floor', parseAsInteger);
-  const [status] = useQueryState('status', parseAsInteger);
+  // Chuyển đổi mượt giữa Website Khách hàng (mặc định) và Cổng quản trị nhân viên (?portal=staff) qua nuqs
+  const [portal, setPortal] = useQueryState('portal', parseAsString);
 
-  // Truyền thẳng biến lọc từ URL vào TanStack Query
-  const { data: rooms, isLoading, isError, error } = useRoomRackQuery(floor, status);
-
-  // Tự động lấy RoomTypeId của phòng đầu tiên (nếu có) làm mặc định cho Modal tạo phòng mới
+  // Lắng nghe sự kiện hết hạn Token (401) từ axiosClient để tự động đăng xuất
   useEffect(() => {
-    if (rooms && rooms.length > 0) {
-      dispatch(setDefaultRoomTypeId(rooms[0].roomTypeId));
-    }
-  }, [rooms, dispatch]);
+    const handleUnauthorized = () => {
+      dispatch(logout());
+      queryClient.clear();
+      dispatch(
+        pushToast({
+          variant: 'warning',
+          title: 'Phiên đăng nhập đã hết hạn',
+          description: 'Vui lòng đăng nhập lại để tiếp tục làm việc.',
+        })
+      );
+    };
+    window.addEventListener('asa-unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('asa-unauthorized', handleUnauthorized);
+  }, [dispatch, queryClient]);
+
+  const isStaffPortal = portal === 'staff';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Thanh Header */}
-      <header className="bg-slate-900 text-white px-6 py-4 shadow-md flex justify-between items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">ASA_PMS — Sơ Đồ Phòng Lễ Tân</h1>
-          <p className="text-xs text-slate-400">
-            React + TanStack Query + nuqs + Redux + .NET 8 CQRS/Dapper
-          </p>
+    <>
+      {!isStaffPortal ? (
+        <GuestPortal onOpenStaffPortal={() => setPortal('staff')} />
+      ) : !isAuthenticated || !user ? (
+        <AuthScreen onBackToGuest={() => setPortal(null)} />
+      ) : (
+        <AuthenticatedWorkspace onBackToGuest={() => setPortal(null)} />
+      )}
+      <ToastContainer />
+    </>
+  );
+};
+
+const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
+  onBackToGuest,
+}) => {
+  const dispatch = useAppDispatch();
+  const { activeSection, viewMode, customRoomTypes } = useAppSelector(
+    (state) => state.ui
+  );
+
+  // URL-synced filters qua nuqs (?floor=...&status=...&q=...&sort=...)
+  const [floor, setFloor] = useQueryState('floor', parseAsInteger);
+  const [status, setStatus] = useQueryState('status', parseAsInteger);
+  const [search, setSearch] = useQueryState('q', parseAsString.withDefault(''));
+  const [sort, setSort] = useQueryState('sort', parseAsString.withDefault('room-asc'));
+
+  // Query 1: Toàn bộ phòng không lọc -> phục vụ KPI tổng quan, danh sách tầng & hạng phòng
+  const allRoomsQuery = useRoomRackQuery(null, null);
+
+  // Query 2: Danh sách phòng theo bộ lọc máy chủ (floor & status qua Dapper sp_GetRoomRack)
+  const filteredServerQuery = useRoomRackQuery(
+    floor,
+    status,
+    floor !== null || status !== null
+  );
+
+  const isFilteredByServer = floor !== null || status !== null;
+  const activeQuery = isFilteredByServer ? filteredServerQuery : allRoomsQuery;
+
+  const allRooms = useMemo(() => allRoomsQuery.data ?? [], [allRoomsQuery.data]);
+  const serverRooms = useMemo(() => activeQuery.data ?? [], [activeQuery.data]);
+
+  // Tự động tổng hợp danh sách Hạng phòng từ dữ liệu DB + các Hạng phòng vừa tạo mới
+  const roomTypes = useMemo<RoomTypeOption[]>(() => {
+    const map = new Map<string, RoomTypeOption>();
+    for (const room of allRooms) {
+      if (!map.has(room.roomTypeId)) {
+        map.set(room.roomTypeId, {
+          id: room.roomTypeId,
+          code: room.roomTypeCode,
+          name: room.roomTypeName,
+          maxOccupancy: room.maxOccupancy,
+          defaultPricePerNight: room.basePricePerNight,
+        });
+      }
+    }
+    for (const custom of customRoomTypes) {
+      if (!map.has(custom.id)) {
+        map.set(custom.id, custom);
+      }
+    }
+    return Array.from(map.values());
+  }, [allRooms, customRoomTypes]);
+
+  // Khám phá danh sách tầng thực tế từ DB
+  const availableFloors = useMemo(() => {
+    const set = new Set<number>(allRooms.map((r) => r.floor));
+    return Array.from(set).sort((a, b) => a - b);
+  }, [allRooms]);
+
+  // Tự động chọn RoomTypeId mặc định cho CreateRoomModal
+  useEffect(() => {
+    if (roomTypes.length > 0) {
+      dispatch(setDefaultRoomTypeId(roomTypes[0].id));
+    }
+  }, [roomTypes, dispatch]);
+
+  // Áp dụng tìm kiếm nhanh (?q=) và sắp xếp (?sort=) trên client
+  const displayedRooms = useMemo<RoomRackItem[]>(() => {
+    const keyword = search.trim().toLowerCase();
+    let list = serverRooms;
+
+    if (keyword) {
+      list = list.filter(
+        (r) =>
+          r.roomNumber.toLowerCase().includes(keyword) ||
+          r.roomTypeName.toLowerCase().includes(keyword) ||
+          r.roomTypeCode.toLowerCase().includes(keyword) ||
+          (r.currentGuestName?.toLowerCase().includes(keyword) ?? false) ||
+          (r.currentBookingCode?.toLowerCase().includes(keyword) ?? false)
+      );
+    }
+
+    const sorted = [...list];
+    switch (sort) {
+      case 'price-asc':
+        sorted.sort((a, b) => a.basePricePerNight - b.basePricePerNight);
+        break;
+      case 'price-desc':
+        sorted.sort((a, b) => b.basePricePerNight - a.basePricePerNight);
+        break;
+      case 'status':
+        sorted.sort(
+          (a, b) =>
+            a.roomStatus - b.roomStatus ||
+            a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true })
+        );
+        break;
+      case 'room-asc':
+      default:
+        sorted.sort((a, b) =>
+          a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true })
+        );
+        break;
+    }
+
+    return sorted;
+  }, [serverRooms, search, sort]);
+
+  // Nhóm phòng theo tầng cho chế độ xem "Theo tầng"
+  const roomsByFloor = useMemo(() => {
+    const groups = new Map<number, RoomRackItem[]>();
+    for (const room of displayedRooms) {
+      const list = groups.get(room.floor) ?? [];
+      list.push(room);
+      groups.set(room.floor, list);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => a - b);
+  }, [displayedRooms]);
+
+  const occupiedCount = allRooms.filter(
+    (r) => r.roomStatus === RoomStatus.Occupied
+  ).length;
+  const occupancyRate =
+    allRooms.length > 0 ? Math.round((occupiedCount / allRooms.length) * 100) : 0;
+
+  return (
+    <AppShell
+      occupancyRate={occupancyRate}
+      totalRooms={allRooms.length}
+      occupiedRooms={occupiedCount}
+      isFetching={allRoomsQuery.isFetching || filteredServerQuery.isFetching}
+      onBackToGuestSite={onBackToGuest}
+    >
+      {activeSection === 'room-types' ? (
+        <RoomTypesView roomTypes={roomTypes} allRooms={allRooms} />
+      ) : (
+        <div className="animate-fade-up">
+          {/* Interactive Status KPI Strip */}
+          <RoomStatsBar allRooms={allRooms} isLoading={allRoomsQuery.isLoading} />
+
+          {/* URL-Synced Filter Toolbar (nuqs) */}
+          <RoomFilter
+            availableFloors={availableFloors}
+            resultCount={displayedRooms.length}
+            totalCount={allRooms.length}
+          />
+
+          {/* Loading Skeleton */}
+          {activeQuery.isLoading && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl bg-white border border-ivory-200 p-5 space-y-4 animate-pulse"
+                >
+                  <div className="flex justify-between">
+                    <div className="h-7 w-20 rounded-lg bg-ivory-200" />
+                    <div className="h-6 w-20 rounded-full bg-ivory-200" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="h-4 w-3/4 rounded bg-ivory-200" />
+                    <div className="h-4 w-1/2 rounded bg-ivory-100" />
+                  </div>
+                  <div className="h-14 rounded-xl bg-ivory-100" />
+                  <div className="h-9 rounded-xl bg-ivory-200" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Error Banner */}
+          {activeQuery.isError && (
+            <div className="rounded-2xl bg-white border border-rose-200 shadow-soft p-8 text-center max-w-lg mx-auto my-8 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <AlertCircleIcon size={24} />
+              </div>
+              <h3 className="text-base font-bold text-obsidian-900">
+                Không thể tải sơ đồ phòng
+              </h3>
+              <p className="text-sm text-rose-700">
+                {(activeQuery.error as Error).message}
+              </p>
+              <button
+                type="button"
+                onClick={() => activeQuery.refetch()}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-semibold transition"
+              >
+                <RefreshIcon size={14} />
+                Thử tải lại
+              </button>
+            </div>
+          )}
+
+          {/* Empty State */}
+          {!activeQuery.isLoading &&
+            !activeQuery.isError &&
+            displayedRooms.length === 0 && (
+              <div className="rounded-2xl bg-white border border-ivory-200 shadow-soft p-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-ivory-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <BedIcon size={24} />
+                </div>
+                <h3 className="text-base font-bold text-obsidian-900">
+                  Không tìm thấy phòng phù hợp
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Thử thay đổi bộ lọc tầng, trạng thái hoặc từ khóa tìm kiếm để xem các phòng khác.
+                </p>
+                {(floor !== null || status !== null || search) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFloor(null);
+                      setStatus(null);
+                      setSearch(null);
+                      setSort(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-obsidian-900 text-white text-xs font-semibold hover:bg-obsidian-800 transition"
+                  >
+                    Đặt lại toàn bộ bộ lọc
+                  </button>
+                )}
+              </div>
+            )}
+
+          {/* Main Room Rack Views */}
+          {!activeQuery.isLoading &&
+            !activeQuery.isError &&
+            displayedRooms.length > 0 && (
+              <>
+                {viewMode === 'grid' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {displayedRooms.map((room) => (
+                      <RoomCard key={room.roomId} room={room} />
+                    ))}
+                  </div>
+                )}
+
+                {viewMode === 'floor' && (
+                  <div className="space-y-7">
+                    {roomsByFloor.map(([floorNumber, floorRooms]) => {
+                      const floorAvail = floorRooms.filter(
+                        (r) => r.roomStatus === RoomStatus.Available
+                      ).length;
+                      return (
+                        <section key={floorNumber} className="space-y-3.5">
+                          <div className="flex items-center justify-between pb-2 border-b border-ivory-200">
+                            <div className="flex items-center gap-2.5">
+                              <span className="w-8 h-8 rounded-xl bg-obsidian-900 text-champagne-400 font-mono text-xs font-bold flex items-center justify-center">
+                                F{floorNumber}
+                              </span>
+                              <div>
+                                <h2 className="text-sm font-bold text-obsidian-900">
+                                  Tầng {floorNumber}
+                                </h2>
+                                <p className="text-[11px] text-slate-500 tabular-nums">
+                                  {floorRooms.length} phòng · {floorAvail} sẵn sàng
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                            {floorRooms.map((room) => (
+                              <RoomCard key={room.roomId} room={room} />
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {viewMode === 'table' && <RoomTable rooms={displayedRooms} />}
+              </>
+            )}
         </div>
-        <button
-          onClick={() => dispatch(openCreateRoomModal())}
-          className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
-        >
-          + Tạo Phòng Mới
-        </button>
-      </header>
+      )}
 
-      {/* Nội dung chính */}
-      <main className="max-w-6xl mx-auto p-6">
-        <RoomFilter />
-
-        {isLoading && (
-          <div className="text-center py-12 text-slate-500 font-medium">
-            Đang tải sơ đồ phòng từ Stored Procedure sp_GetRoomRack...
-          </div>
-        )}
-
-        {isError && (
-          <div className="bg-red-50 border border-red-300 text-red-700 p-4 rounded-lg">
-            <p className="font-bold">Lỗi kết nối Backend:</p>
-            <p className="text-sm">{(error as Error).message}</p>
-          </div>
-        )}
-
-        {!isLoading && !isError && rooms && rooms.length === 0 && (
-          <div className="text-center py-12 bg-white rounded-lg border border-dashed border-slate-300 text-slate-500">
-            Chưa có phòng nào thỏa mãn bộ lọc. Hãy bấm "+ Tạo Phòng Mới" ở góc trên bên phải!
-          </div>
-        )}
-
-        {!isLoading && !isError && rooms && rooms.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {rooms.map((room) => (
-              <RoomCard key={room.roomId} room={room} />
-            ))}
-          </div>
-        )}
-      </main>
-
-      <CreateRoomModal />
-    </div>
+      {/* Global Operational Modals & Detail Drawer */}
+      <CreateRoomModal roomTypes={roomTypes} />
+      <CreateRoomTypeModal />
+      <CheckInModal />
+      <CheckOutModal />
+      <RoomDetailDrawer />
+      <RegisterStaffModal />
+    </AppShell>
   );
 };
 

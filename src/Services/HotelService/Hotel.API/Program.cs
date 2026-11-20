@@ -4,7 +4,6 @@ using Hotel.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using Microsoft.OpenApi.Writers;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,19 +21,19 @@ builder.Services
     })
     .AddJwtBearer(options =>
     {
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidateAudience = true,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
-        ValidAudience = builder.Configuration["JwtSettings:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secretKey)),
-        RoleClaimType = ClaimTypes.Role,
-        ClockSkew = TimeSpan.Zero // Optional: Set clock skew to zero for immediate expiration
-    };
-});
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
+            ValidAudience = builder.Configuration["JwtSettings:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secretKey)),
+            RoleClaimType = ClaimTypes.Role,
+            ClockSkew = TimeSpan.Zero // Optional: Set clock skew to zero for immediate expiration
+        };
+    });
 
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -43,14 +42,14 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "Hotel API", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-        {
-            Name = "Authorization",
-            Type = SecuritySchemeType.Http,
-            Scheme = "bearer",
-            BearerFormat = "JWT",
-            In = ParameterLocation.Header,
-            Description = "Dán chuỗi AccessToken vừa lấy từ API Login vào đây (không cần gõ chữ Bearer)."
-        });
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Dán chuỗi AccessToken vừa lấy từ API Login vào đây (không cần gõ chữ Bearer)."
+    });
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
         {
             {
@@ -66,18 +65,19 @@ builder.Services.AddSwaggerGen(c =>
             }
         });
 });
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowReactClient", policy =>
-    {
-        policy.WithOrigins("http://localhost:5173")
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
-    });
-});
+//builder.Services.AddCors(options =>
+//{
+//    options.AddPolicy("AllowReactClient", policy =>
+//    {
+//        policy.WithOrigins("http://localhost:5173")
+//              .AllowAnyHeader()
+//              .AllowAnyMethod()
+//              .AllowCredentials();
+//    });
+//});
 
 var app = builder.Build();
+await Hotel.Infrastructure.Persistence.DbInitializer.SeedAsync(app.Services);
 app.UseMiddleware<AsaExceptionMiddleware>();
 
 // Configure the HTTP request pipeline.

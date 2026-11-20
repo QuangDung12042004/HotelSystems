@@ -17,6 +17,7 @@ namespace Hotel.Domain.Entities
         public bool IsActive { get; set; } = true;
         private static readonly HashSet<string> AllowedRoles = new(StringComparer.OrdinalIgnoreCase)
         {
+            "Admin",
             "Manager",
             "Receptionist",
             "Cashier"

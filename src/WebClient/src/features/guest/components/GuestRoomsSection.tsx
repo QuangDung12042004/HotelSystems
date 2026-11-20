@@ -1,0 +1,401 @@
+import React, { useMemo } from 'react';
+import { useQueryState, parseAsBoolean, parseAsInteger, parseAsString } from 'nuqs';
+import { useAppDispatch } from '../../../store';
+import {
+  openGuestBookingModal,
+  openGuestRoomPreview,
+} from '../../../store/guestSlice';
+import { RoomStatus } from '../../rooms/types/room.types';
+import {
+  getRoomVisualProfile,
+  PublicRoomItem,
+} from '../types/guest.types';
+import { formatVndCompact } from '../../../utils/format';
+import {
+  ArrowRightIcon,
+  BedIcon,
+  CheckIcon,
+  CloseIcon,
+  CoffeeIcon,
+  EyeIcon,
+  SearchIcon,
+  SparklesIcon,
+  UsersIcon,
+  WifiIcon,
+} from '../../../components/Icons';
+
+interface GuestRoomsSectionProps {
+  rooms: PublicRoomItem[];
+  isLoading: boolean;
+  isLive: boolean;
+}
+
+export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
+  rooms,
+  isLoading,
+  isLive,
+}) => {
+  const dispatch = useAppDispatch();
+
+  // Bộ lọc đồng bộ trực tiếp lên URL qua nuqs
+  const [selectedType, setSelectedType] = useQueryState('type', parseAsString.withDefault(''));
+  const [guests, setGuests] = useQueryState('guests', parseAsInteger);
+  const [onlyAvailable, setOnlyAvailable] = useQueryState(
+    'avail',
+    parseAsBoolean.withDefault(false)
+  );
+  const [search, setSearch] = useQueryState('q', parseAsString.withDefault(''));
+  const [sort, setSort] = useQueryState('sort', parseAsString.withDefault('recommended'));
+
+  const roomTypeTabs = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of rooms) {
+      if (!map.has(r.roomTypeCode)) {
+        map.set(r.roomTypeCode, r.roomTypeName);
+      }
+    }
+    return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
+  }, [rooms]);
+
+  const filteredRooms = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    let list = rooms.filter((room) => {
+      if (selectedType && room.roomTypeCode.toUpperCase() !== selectedType.toUpperCase()) {
+        return false;
+      }
+      if (guests && room.maxOccupancy < guests) {
+        return false;
+      }
+      if (onlyAvailable && room.roomStatus !== RoomStatus.Available) {
+        return false;
+      }
+      if (keyword) {
+        const hit =
+          room.roomNumber.toLowerCase().includes(keyword) ||
+          room.roomTypeName.toLowerCase().includes(keyword) ||
+          room.roomTypeCode.toLowerCase().includes(keyword);
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    list = [...list];
+    if (sort === 'price-asc') {
+      list.sort((a, b) => a.basePricePerNight - b.basePricePerNight);
+    } else if (sort === 'price-desc') {
+      list.sort((a, b) => b.basePricePerNight - a.basePricePerNight);
+    } else {
+      // Ưu tiên phòng còn trống lên trước
+      list.sort((a, b) => {
+        const availA = a.roomStatus === RoomStatus.Available ? 0 : 1;
+        const availB = b.roomStatus === RoomStatus.Available ? 0 : 1;
+        return availA - availB || a.basePricePerNight - b.basePricePerNight;
+      });
+    }
+    return list;
+  }, [rooms, selectedType, guests, onlyAvailable, search, sort]);
+
+  const hasFilters =
+    Boolean(selectedType) || Boolean(guests) || onlyAvailable || Boolean(search.trim());
+
+  const resetFilters = () => {
+    setSelectedType(null);
+    setGuests(null);
+    setOnlyAvailable(null);
+    setSearch(null);
+    setSort(null);
+  };
+
+  return (
+    <section id="rooms" className="scroll-mt-24 py-12 sm:py-16">
+      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Section Editorial Heading */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          <div className="space-y-2.5 max-w-2xl">
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-champagne-600">
+              <SparklesIcon size={14} />
+              Bộ sưu tập phòng & suite
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-obsidian-900 tracking-tight">
+              Chọn không gian nghỉ dưỡng dành riêng cho bạn
+            </h2>
+            <p className="text-sm sm:text-base text-slate-500">
+              Giá phòng minh bạch theo từng đêm, kiểm tra tình trạng trống trực tiếp từ hệ thống lễ tân ASA Grand.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border ${
+                isLive
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isLive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                }`}
+              />
+              {isLive
+                ? 'Đồng bộ trực tiếp với SQL Server'
+                : 'Chế độ xem trước (Restart Backend để nối Live API)'}
+            </span>
+          </div>
+        </div>
+
+        {/* Filter Bar */}
+        <div className="bg-white rounded-2xl border border-ivory-200 shadow-soft p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Category Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedType(null)}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
+                !selectedType
+                  ? 'bg-obsidian-900 text-white shadow-sm'
+                  : 'bg-ivory-100 text-slate-600 hover:bg-ivory-200'
+              }`}
+            >
+              Tất cả ({rooms.length})
+            </button>
+            {roomTypeTabs.map((tab) => (
+              <button
+                key={tab.code}
+                type="button"
+                onClick={() =>
+                  setSelectedType(selectedType === tab.code ? null : tab.code)
+                }
+                className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
+                  selectedType === tab.code
+                    ? 'bg-obsidian-900 text-champagne-200 shadow-sm'
+                    : 'bg-ivory-100 text-slate-600 hover:bg-ivory-200'
+                }`}
+              >
+                {tab.name}
+              </button>
+            ))}
+
+            <label className="inline-flex items-center gap-2 ml-1 px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-xs font-semibold text-emerald-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyAvailable}
+                onChange={(e) => setOnlyAvailable(e.target.checked ? true : null)}
+                className="accent-emerald-600 rounded"
+              />
+              Chỉ hiện phòng trống
+            </label>
+          </div>
+
+          {/* Search & Sort */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 sm:w-56">
+              <SearchIcon
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value || null)}
+                placeholder="Tìm số phòng, hạng..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50/70 focus:bg-white focus:border-obsidian-900 text-xs outline-none transition"
+              />
+            </div>
+
+            <select
+              value={sort}
+              onChange={(e) =>
+                setSort(e.target.value === 'recommended' ? null : e.target.value)
+              }
+              aria-label="Sắp xếp hạng phòng"
+              className="px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50/70 text-xs font-semibold text-obsidian-900 outline-none cursor-pointer"
+            >
+              <option value="recommended">Đề xuất hàng đầu</option>
+              <option value="price-asc">Giá thấp → cao</option>
+              <option value="price-desc">Giá cao → thấp</option>
+            </select>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
+              >
+                <CloseIcon size={13} />
+                Xóa lọc
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Loading State */}
+        {isLoading && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-3xl bg-white border border-ivory-200 overflow-hidden animate-pulse"
+              >
+                <div className="h-60 bg-ivory-200" />
+                <div className="p-6 space-y-3">
+                  <div className="h-5 w-2/3 bg-ivory-200 rounded" />
+                  <div className="h-4 w-full bg-ivory-100 rounded" />
+                  <div className="h-10 w-full bg-ivory-200 rounded-xl mt-4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!isLoading && filteredRooms.length === 0 && (
+          <div className="rounded-3xl bg-white border border-ivory-200 shadow-soft p-14 text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-ivory-100 text-slate-400 flex items-center justify-center mx-auto">
+              <BedIcon size={26} />
+            </div>
+            <h3 className="text-lg font-bold text-obsidian-900">
+              Không tìm thấy phòng phù hợp tiêu chí của bạn
+            </h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Hãy thử chọn số lượng khách thấp hơn hoặc xem tất cả hạng phòng đang mở tại ASA Grand.
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-semibold transition"
+            >
+              Xem tất cả phòng
+            </button>
+          </div>
+        )}
+
+        {/* Luxury Room Cards Grid */}
+        {!isLoading && filteredRooms.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {filteredRooms.map((room) => {
+              const visual = getRoomVisualProfile(room.roomTypeCode, room.roomTypeName);
+              const isAvailable = room.roomStatus === RoomStatus.Available;
+              const isBookable = room.roomStatus !== RoomStatus.Maintenance;
+
+              return (
+                <article
+                  key={room.roomId}
+                  className="group rounded-3xl bg-white border border-ivory-200 shadow-soft hover:shadow-elevated transition-all duration-300 overflow-hidden flex flex-col"
+                >
+                  {/* Full-bleed Room Image */}
+                  <div className="relative h-60 overflow-hidden bg-obsidian-900">
+                    <img
+                      src={visual.image}
+                      alt={`${room.roomTypeName} - Phòng ${room.roomNumber}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-obsidian-950/75 via-transparent to-obsidian-950/25" />
+
+                    {/* Top Left Badge: Room Number & Floor */}
+                    <div className="absolute top-4 left-4 flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-full bg-obsidian-950/75 backdrop-blur-md text-champagne-200 text-xs font-mono font-bold border border-white/15">
+                        P.{room.roomNumber} · Tầng {room.floor}
+                      </span>
+                    </div>
+
+                    {/* Top Right Badge: Live Availability */}
+                    <div className="absolute top-4 right-4">
+                      {isAvailable ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/90 backdrop-blur-md text-white text-[11px] font-bold shadow-sm">
+                          <CheckIcon size={12} strokeWidth={2.5} />
+                          Còn trống
+                        </span>
+                      ) : room.roomStatus === RoomStatus.Maintenance ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 text-slate-200 text-[11px] font-semibold">
+                          Đang bảo trì
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/90 text-white text-[11px] font-bold">
+                          Đặt cho ngày khác
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Bottom Image Caption */}
+                    <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between text-white">
+                      <div>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-champagne-300 font-bold">
+                          {room.roomTypeCode} · {visual.areaSqm} m²
+                        </span>
+                        <h3 className="font-display text-xl font-bold leading-snug">
+                          {room.roomTypeName}
+                        </h3>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Content */}
+                  <div className="p-6 flex-1 flex flex-col">
+                    <p className="text-xs sm:text-sm text-slate-500 leading-relaxed line-clamp-2 mb-4">
+                      {visual.description}
+                    </p>
+
+                    {/* Key Specs */}
+                    <div className="flex flex-wrap items-center gap-2 mb-5">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ivory-100 text-obsidian-900 text-[11px] font-semibold">
+                        <UsersIcon size={13} className="text-champagne-600" />
+                        Tối đa {room.maxOccupancy} khách
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ivory-100 text-obsidian-900 text-[11px] font-semibold">
+                        <CoffeeIcon size={13} className="text-champagne-600" />
+                        Gồm bữa sáng
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ivory-100 text-obsidian-900 text-[11px] font-semibold">
+                        <WifiIcon size={13} className="text-champagne-600" />
+                        Wi-Fi 6
+                      </span>
+                    </div>
+
+                    {/* Price + Actions */}
+                    <div className="mt-auto pt-4 border-t border-ivory-200 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] text-slate-400 font-medium">
+                          Giá mỗi đêm
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-obsidian-900 tabular-nums">
+                          {formatVndCompact(room.basePricePerNight)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => dispatch(openGuestRoomPreview(room))}
+                          title="Xem chi tiết hạng phòng"
+                          className="p-2.5 rounded-xl border border-ivory-300 text-slate-600 hover:text-obsidian-900 hover:bg-ivory-100 transition"
+                        >
+                          <EyeIcon size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isBookable}
+                          onClick={() => dispatch(openGuestBookingModal(room))}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-champagne-600 disabled:bg-slate-300 text-white text-xs font-bold transition shadow-soft"
+                        >
+                          {isBookable ? (
+                            <>
+                              Đặt ngay
+                              <ArrowRightIcon size={14} />
+                            </>
+                          ) : (
+                            'Tạm khóa'
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

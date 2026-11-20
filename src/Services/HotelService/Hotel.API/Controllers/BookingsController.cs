@@ -1,11 +1,13 @@
 ﻿using Hotel.Application.Features.Bookings.Commands;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hotel.API.Controllers;
 
 [ApiController]
 [Route("api/bookings")]
+[Authorize(Roles = "Manager, Receptionist")]
 public class BookingsController : ControllerBase
 {
     private readonly ISender _sender;
@@ -13,6 +15,17 @@ public class BookingsController : ControllerBase
     public BookingsController(ISender sender)
     {
         _sender = sender;
+    }
+
+    // 0. API công khai cho Khách hàng đặt phòng trực tuyến từ Website
+    [AllowAnonymous]
+    [HttpPost("public")]
+    public async Task<IActionResult> CreatePublicBooking(
+        [FromBody] CreateBookingCommand command,
+        CancellationToken cancellationToken)
+    {
+        Guid bookingId = await _sender.Send(command, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new { id = bookingId });
     }
 
     // 1. Tạo đơn đặt phòng mới (Có kiểm tra chống trùng lịch)
