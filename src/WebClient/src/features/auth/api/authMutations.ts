@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { axiosClient } from '../../../api/axiosClient';
 import { useAppDispatch } from '../../../store';
 import { setCredentials, StaffUser } from '../../../store/authSlice';
@@ -27,6 +27,7 @@ export const useLoginMutation = () => {
 };
 
 export const useRegisterStaffMutation = () => {
+  const queryClient = useQueryClient();
   const dispatch = useAppDispatch();
 
   return useMutation({
@@ -35,6 +36,7 @@ export const useRegisterStaffMutation = () => {
       return response.data;
     },
     onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['staff-users'] });
       dispatch(
         pushToast({
           variant: 'success',

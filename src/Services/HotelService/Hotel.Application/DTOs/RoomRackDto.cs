@@ -25,5 +25,7 @@ namespace Hotel.Application.DTOs
         public string? CurrentGuestName { get; init; }
         public DateTime? CheckInDate { get; init; }
         public DateTime? CheckOutDate { get; init; }
+        public decimal CurrentPosCharges { get; init; }
+        public decimal CurrentTotalAmount { get; init; }
     }
 }

@@ -3,11 +3,6 @@ using Hotel.Domain.Enums;
 using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
 using MediatR;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Hotel.Application.Features.Bookings.Commands
 {
@@ -31,11 +26,11 @@ namespace Hotel.Application.Features.Bookings.Commands
             var room = await _unitOfWork.Rooms.GetByIdAsync(request.RoomId, cancellationToken);
             if (room is null)
             {
-                throw new Exception("Phòng được chọn không tồn tại.");
+                throw new DomainException("Phòng được chọn không tồn tại.");
             }
             if (room.Status == RoomStatus.Maintenance)
             {
-                throw new Exception($"Phòng {room.RoomNumber} đang trong quá trình bảo trì, không nhận đặt phòng.");
+                throw new DomainException($"Phòng {room.RoomNumber} đang trong quá trình bảo trì, không nhận đặt phòng.");
             }
 
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
@@ -62,6 +57,10 @@ namespace Hotel.Application.Features.Bookings.Commands
                     request.CheckInDate,
                     request.CheckOutDate,
                     room.BasePricePerNight);
+
+                // Kích hoạt kiểm tra RowVersion trên bảng Rooms để chặn 2 request INSERT trùng lịch vào cùng 1 mili-giây
+                room.MarkAsUpdated();
+                _unitOfWork.Rooms.Update(room);
 
                 await _unitOfWork.Bookings.AddAsync(booking, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);

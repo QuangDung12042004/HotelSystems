@@ -4,7 +4,6 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import {
   AlertCircleIcon,
   BedIcon,
-  CheckCircleIcon,
   ChevronLeftIcon,
   EyeIcon,
   EyeOffIcon,
@@ -14,45 +13,29 @@ import {
   SparklesIcon,
   SpinnerIcon,
 } from '../../components/Icons';
+import { LoginFormValues, loginSchema } from './schemas/authSchemas';
+import { useLoginMutation } from './api/authMutations';
 import {
-  LoginFormValues,
-  loginSchema,
-  RegisterStaffFormValues,
-  registerStaffSchema,
-} from './schemas/authSchemas';
-import { useLoginMutation, useRegisterStaffMutation } from './api/authMutations';
-
-type AuthMode = 'login' | 'register';
+  BotanicalLineArtFrame,
+  ForestBirdsOverlay,
+  ForestSunbeamsOverlay,
+} from '../../components/ForestAtmosphere';
 
 interface AuthScreenProps {
   onBackToGuest?: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onBackToGuest }) => {
-  const [mode, setMode] = useState<AuthMode>('login');
   const [showPassword, setShowPassword] = useState(false);
 
   const loginMutation = useLoginMutation();
-  const registerMutation = useRegisterStaffMutation();
 
   const loginForm = useForm<LoginFormValues>({
     resolver: yupResolver(loginSchema),
     defaultValues: { username: '', password: '' },
   });
 
-  const registerForm = useForm<RegisterStaffFormValues>({
-    resolver: yupResolver(registerStaffSchema),
-    defaultValues: {
-      userName: '',
-      fullName: '',
-      role: 'Manager',
-      password: '',
-      confirmPassword: '',
-    },
-  });
-
   const fillDemoAccount = (username: string) => {
-    setMode('login');
     loginForm.setValue('username', username, { shouldValidate: true });
     loginForm.setValue('password', '123456', { shouldValidate: true });
   };
@@ -61,33 +44,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBackToGuest }) => {
     loginMutation.mutate(values);
   };
 
-  const onRegisterSubmit = (values: RegisterStaffFormValues) => {
-    registerMutation.mutate(
-      {
-        userName: values.userName,
-        fullName: values.fullName,
-        role: values.role,
-        password: values.password,
-      },
-      {
-        onSuccess: () => {
-          const createdUser = values.userName;
-          const createdPass = values.password;
-          registerForm.reset();
-          setMode('login');
-          loginForm.setValue('username', createdUser);
-          loginForm.setValue('password', createdPass);
-        },
-      }
-    );
-  };
-
   return (
     <div className="min-h-screen bg-ivory-100 flex flex-col lg:flex-row">
-      {/* Left Architectural Luxury Brand Panel */}
-      <div className="relative lg:w-[48%] xl:w-[50%] bg-obsidian-950 text-white overflow-hidden flex flex-col justify-between p-8 sm:p-12 lg:p-14">
-        {/* Subtle Gold Architectural Grid & Ambient Glow */}
-        <div className="absolute inset-0 architectural-grid opacity-60 pointer-events-none" />
+      {/* Left Architectural Luxury Forest Brand Panel */}
+      <div className="relative lg:w-[48%] xl:w-[50%] bg-forest-950 text-white overflow-hidden flex flex-col justify-between p-8 sm:p-12 lg:p-14">
+        {/* Subtle Gold Architectural Grid, Sunbeams, Canopy & Fireflies */}
+        <div className="absolute inset-0 architectural-grid opacity-55 pointer-events-none" />
+        <ForestSunbeamsOverlay />
+        <BotanicalLineArtFrame variant="dark" />
+        <ForestBirdsOverlay theme="gold" density="ambient" />
         <div
           className="absolute -top-28 -right-24 w-96 h-96 rounded-full pointer-events-none"
           style={{
@@ -134,7 +99,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBackToGuest }) => {
             </span>
             <h1 className="font-display text-3xl sm:text-4xl xl:text-[42px] leading-[1.15] text-white">
               Kiểm soát sơ đồ phòng{' '}
-              <span className="text-champagne-400">tinh gọn & chuẩn xác</span> theo thời gian thực.
+              <span className="text-champagne-400">tinh gọn &amp; chuẩn xác</span> theo thời gian thực.
             </h1>
             <p className="text-sm sm:text-base text-slate-400 max-w-lg leading-relaxed">
               Quản lý trạng thái phòng, Check-in / Check-out kèm phụ thu POS, phân quyền
@@ -202,299 +167,137 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBackToGuest }) => {
             </button>
           )}
           <div className="bg-white rounded-2xl border border-ivory-200 shadow-elevated p-7 sm:p-9">
-            {/* Mode Switcher Tabs */}
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-ivory-100 border border-ivory-200 mb-7">
-              <button
-                type="button"
-                onClick={() => setMode('login')}
-                className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
-                  mode === 'login'
-                    ? 'bg-white text-obsidian-900 shadow-sm'
-                    : 'text-slate-500 hover:text-obsidian-900'
-                }`}
-              >
-                Đăng nhập
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('register')}
-                className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
-                  mode === 'register'
-                    ? 'bg-white text-obsidian-900 shadow-sm'
-                    : 'text-slate-500 hover:text-obsidian-900'
-                }`}
-              >
-                Đăng ký nhân viên
-              </button>
+            <div className="mb-6">
+              <h2 className="text-2xl font-bold text-obsidian-900 tracking-tight">
+                Đăng nhập lễ tân &amp; quản lý
+              </h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Nhập thông tin tài khoản nhân viên để truy cập sơ đồ phòng.
+              </p>
             </div>
 
-            {mode === 'login' ? (
-              <>
-                <div className="mb-6">
-                  <h2 className="text-2xl font-bold text-obsidian-900 tracking-tight">
-                    Đăng nhập lễ tân & quản lý
-                  </h2>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Nhập thông tin tài khoản nhân viên để truy cập sơ đồ phòng.
-                  </p>
+            {/* Quick Demo Account Selector (Dev Only) */}
+            {import.meta.env.DEV && (
+              <div className="mb-6 p-3.5 rounded-xl bg-ivory-50 border border-ivory-200">
+                <div className="flex items-center justify-between mb-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Điền nhanh tài khoản mẫu
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">MK: 123456</span>
                 </div>
-
-                {/* Quick Demo Account Selector */}
-                <div className="mb-6 p-3.5 rounded-xl bg-ivory-50 border border-ivory-200">
-                  <div className="flex items-center justify-between mb-2.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Điền nhanh tài khoản mẫu
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-400">MK: 123456</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fillDemoAccount('manager')}
-                      className="px-2.5 py-2 rounded-lg text-left border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 transition group"
-                    >
-                      <div className="text-xs font-bold text-indigo-800 group-hover:text-indigo-900">
-                        manager
-                      </div>
-                      <div className="text-[10px] text-indigo-600">Toàn quyền</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fillDemoAccount('admin')}
-                      className="px-2.5 py-2 rounded-lg text-left border border-champagne-400/40 bg-champagne-100/70 hover:bg-champagne-200/70 transition group"
-                    >
-                      <div className="text-xs font-bold text-obsidian-900">admin</div>
-                      <div className="text-[10px] text-champagne-600">Quản trị</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fillDemoAccount('letan')}
-                      className="px-2.5 py-2 rounded-lg text-left border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 transition group"
-                    >
-                      <div className="text-xs font-bold text-emerald-800">letan</div>
-                      <div className="text-[10px] text-emerald-600">Lễ tân</div>
-                    </button>
-                  </div>
-                </div>
-
-                {loginMutation.isError && (
-                  <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-700 text-sm">
-                    <AlertCircleIcon size={18} className="shrink-0 mt-0.5" />
-                    <span>{(loginMutation.error as Error).message}</span>
-                  </div>
-                )}
-
-                <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                      Tên đăng nhập
-                    </label>
-                    <input
-                      type="text"
-                      autoComplete="username"
-                      placeholder="VD: manager, admin hoặc letan"
-                      {...loginForm.register('username')}
-                      className={`w-full rounded-xl border px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white transition outline-none focus:ring-2 ${
-                        loginForm.formState.errors.username
-                          ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/20'
-                          : 'border-ivory-300 focus:border-obsidian-900 focus:ring-obsidian-900/10'
-                      }`}
-                    />
-                    {loginForm.formState.errors.username && (
-                      <p className="text-xs text-rose-600 mt-1.5 flex items-center gap-1">
-                        <AlertCircleIcon size={13} />
-                        {loginForm.formState.errors.username.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                      Mật khẩu
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        placeholder="Nhập mật khẩu"
-                        {...loginForm.register('password')}
-                        className={`w-full rounded-xl border px-3.5 py-2.5 pr-11 text-sm bg-ivory-50/50 focus:bg-white transition outline-none focus:ring-2 ${
-                          loginForm.formState.errors.password
-                            ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/20'
-                            : 'border-ivory-300 focus:border-obsidian-900 focus:ring-obsidian-900/10'
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-obsidian-900 p-1 transition"
-                      >
-                        {showPassword ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
-                      </button>
-                    </div>
-                    {loginForm.formState.errors.password && (
-                      <p className="text-xs text-rose-600 mt-1.5 flex items-center gap-1">
-                        <AlertCircleIcon size={13} />
-                        {loginForm.formState.errors.password.message}
-                      </p>
-                    )}
-                  </div>
-
+                <div className="grid grid-cols-3 gap-2">
                   <button
-                    type="submit"
-                    disabled={loginMutation.isPending}
-                    className="w-full mt-2 bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white font-semibold py-3 rounded-xl text-sm transition-all shadow-soft flex items-center justify-center gap-2"
+                    type="button"
+                    onClick={() => fillDemoAccount('manager')}
+                    className="px-2.5 py-2 rounded-lg text-left border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 transition group"
                   >
-                    {loginMutation.isPending ? (
-                      <>
-                        <SpinnerIcon size={17} />
-                        Đang xác thực JWT...
-                      </>
-                    ) : (
-                      <>
-                        <KeyIcon size={16} className="text-champagne-400" />
-                        Đăng nhập vào hệ thống
-                      </>
-                    )}
+                    <div className="text-xs font-bold text-indigo-800 group-hover:text-indigo-900">
+                      manager
+                    </div>
+                    <div className="text-[10px] text-indigo-600">Toàn quyền</div>
                   </button>
-                </form>
-              </>
-            ) : (
-              <>
-                <div className="mb-5">
-                  <h2 className="text-2xl font-bold text-obsidian-900 tracking-tight">
-                    Tạo tài khoản nhân viên
-                  </h2>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Đăng ký nhân sự mới trực tiếp qua API <code className="font-mono text-xs">/auth/register</code>.
-                  </p>
-                </div>
-
-                {registerMutation.isError && (
-                  <div className="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-700 text-sm">
-                    <AlertCircleIcon size={18} className="shrink-0 mt-0.5" />
-                    <span>{(registerMutation.error as Error).message}</span>
-                  </div>
-                )}
-
-                {registerMutation.isSuccess && (
-                  <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-emerald-800 text-sm">
-                    <CheckCircleIcon size={18} className="shrink-0 mt-0.5" />
-                    <span>Đăng ký thành công! Bạn có thể đăng nhập ngay.</span>
-                  </div>
-                )}
-
-                <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-3.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                        Tài khoản
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="VD: letan02"
-                        {...registerForm.register('userName')}
-                        className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 focus:ring-2 focus:ring-obsidian-900/10 outline-none transition"
-                      />
-                      {registerForm.formState.errors.userName && (
-                        <p className="text-xs text-rose-600 mt-1">
-                          {registerForm.formState.errors.userName.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                        Vai trò
-                      </label>
-                      <select
-                        {...registerForm.register('role')}
-                        className="w-full rounded-xl border border-ivory-300 px-3 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 focus:ring-2 focus:ring-obsidian-900/10 outline-none transition"
-                      >
-                        <option value="Manager">Manager (Quản lý)</option>
-                        <option value="Admin">Admin (Quản trị)</option>
-                        <option value="Receptionist">Receptionist (Lễ tân)</option>
-                        <option value="Cashier">Cashier (Thu ngân)</option>
-                      </select>
-                      {registerForm.formState.errors.role && (
-                        <p className="text-xs text-rose-600 mt-1">
-                          {registerForm.formState.errors.role.message}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                      Họ và tên nhân viên
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="VD: Nguyễn Minh Anh"
-                      {...registerForm.register('fullName')}
-                      className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 focus:ring-2 focus:ring-obsidian-900/10 outline-none transition"
-                    />
-                    {registerForm.formState.errors.fullName && (
-                      <p className="text-xs text-rose-600 mt-1">
-                        {registerForm.formState.errors.fullName.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                        Mật khẩu
-                      </label>
-                      <input
-                        type="password"
-                        placeholder="Tối thiểu 6 ký tự"
-                        {...registerForm.register('password')}
-                        className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 focus:ring-2 focus:ring-obsidian-900/10 outline-none transition"
-                      />
-                      {registerForm.formState.errors.password && (
-                        <p className="text-xs text-rose-600 mt-1">
-                          {registerForm.formState.errors.password.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
-                        Xác nhận
-                      </label>
-                      <input
-                        type="password"
-                        placeholder="Nhập lại mật khẩu"
-                        {...registerForm.register('confirmPassword')}
-                        className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 focus:ring-2 focus:ring-obsidian-900/10 outline-none transition"
-                      />
-                      {registerForm.formState.errors.confirmPassword && (
-                        <p className="text-xs text-rose-600 mt-1">
-                          {registerForm.formState.errors.confirmPassword.message}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
                   <button
-                    type="submit"
-                    disabled={registerMutation.isPending}
-                    className="w-full mt-2 bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white font-semibold py-3 rounded-xl text-sm transition-all shadow-soft flex items-center justify-center gap-2"
+                    type="button"
+                    onClick={() => fillDemoAccount('admin')}
+                    className="px-2.5 py-2 rounded-lg text-left border border-champagne-400/40 bg-champagne-100/70 hover:bg-champagne-200/70 transition group"
                   >
-                    {registerMutation.isPending ? (
-                      <>
-                        <SpinnerIcon size={17} />
-                        Đang tạo tài khoản...
-                      </>
-                    ) : (
-                      'Đăng ký nhân viên mới'
-                    )}
+                    <div className="text-xs font-bold text-obsidian-900">admin</div>
+                    <div className="text-[10px] text-champagne-600">Quản trị</div>
                   </button>
-                </form>
-              </>
+                  <button
+                    type="button"
+                    onClick={() => fillDemoAccount('letan')}
+                    className="px-2.5 py-2 rounded-lg text-left border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 transition group"
+                  >
+                    <div className="text-xs font-bold text-emerald-800">letan</div>
+                    <div className="text-[10px] text-emerald-600">Lễ tân</div>
+                  </button>
+                </div>
+              </div>
             )}
+
+            {loginMutation.isError && (
+              <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-700 text-sm">
+                <AlertCircleIcon size={18} className="shrink-0 mt-0.5" />
+                <span>{(loginMutation.error as Error).message}</span>
+              </div>
+            )}
+
+            <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Tên đăng nhập
+                </label>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  placeholder="VD: manager, admin hoặc letan"
+                  {...loginForm.register('username')}
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white transition outline-none focus:ring-2 ${
+                    loginForm.formState.errors.username
+                      ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/20'
+                      : 'border-ivory-300 focus:border-obsidian-900 focus:ring-obsidian-900/10'
+                  }`}
+                />
+                {loginForm.formState.errors.username && (
+                  <p className="text-xs text-rose-600 mt-1.5 flex items-center gap-1">
+                    <AlertCircleIcon size={13} />
+                    {loginForm.formState.errors.username.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Mật khẩu
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Nhập mật khẩu"
+                    {...loginForm.register('password')}
+                    className={`w-full rounded-xl border px-3.5 py-2.5 pr-11 text-sm bg-ivory-50/50 focus:bg-white transition outline-none focus:ring-2 ${
+                      loginForm.formState.errors.password
+                        ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/20'
+                        : 'border-ivory-300 focus:border-obsidian-900 focus:ring-obsidian-900/10'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-obsidian-900 p-1 transition"
+                  >
+                    {showPassword ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+                  </button>
+                </div>
+                {loginForm.formState.errors.password && (
+                  <p className="text-xs text-rose-600 mt-1.5 flex items-center gap-1">
+                    <AlertCircleIcon size={13} />
+                    {loginForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginMutation.isPending}
+                className="w-full mt-2 bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white font-semibold py-3 rounded-xl text-sm transition-all shadow-soft flex items-center justify-center gap-2"
+              >
+                {loginMutation.isPending ? (
+                  <>
+                    <SpinnerIcon size={17} />
+                    Đang xác thực JWT...
+                  </>
+                ) : (
+                  <>
+                    <KeyIcon size={16} className="text-champagne-400" />
+                    Đăng nhập vào hệ thống
+                  </>
+                )}
+              </button>
+            </form>
           </div>
         </div>
       </div>

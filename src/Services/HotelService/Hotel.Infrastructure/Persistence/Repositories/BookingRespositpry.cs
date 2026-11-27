@@ -26,4 +26,22 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
                  && checkInDate < b.CheckOutDate,
             cancellationToken);
     }
+
+    public async Task<HashSet<Guid>> GetOverlappingRoomIdsAsync(
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = await _dbSet
+            .AsNoTracking()
+            .Where(b => b.Status != BookingStatus.Cancelled
+                     && b.Status != BookingStatus.CheckedOut
+                     && b.CheckInDate < checkOutDate
+                     && checkInDate < b.CheckOutDate)
+            .Select(b => b.RoomId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return ids.ToHashSet();
+    }
 }

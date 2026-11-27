@@ -11,6 +11,11 @@ import {
   PublicRoomItem,
 } from '../types/guest.types';
 import { formatVndCompact } from '../../../utils/format';
+import { ScrollReveal } from '../../../components/ScrollReveal';
+import {
+  BotanicalLineArtFrame,
+  ForestChapterDivider,
+} from '../../../components/ForestAtmosphere';
 import {
   ArrowRightIcon,
   BedIcon,
@@ -18,8 +23,8 @@ import {
   CloseIcon,
   CoffeeIcon,
   EyeIcon,
+  RefreshIcon,
   SearchIcon,
-  SparklesIcon,
   UsersIcon,
   WifiIcon,
 } from '../../../components/Icons';
@@ -28,12 +33,16 @@ interface GuestRoomsSectionProps {
   rooms: PublicRoomItem[];
   isLoading: boolean;
   isLive: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
 }
 
 export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
   rooms,
   isLoading,
   isLive,
+  isError = false,
+  onRetry,
 }) => {
   const dispatch = useAppDispatch();
 
@@ -57,6 +66,9 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
     return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
   }, [rooms]);
 
+  const isRoomAvailable = (room: PublicRoomItem) =>
+    room.isAvailableForDates ?? (room.roomStatus === RoomStatus.Available);
+
   const filteredRooms = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     let list = rooms.filter((room) => {
@@ -66,7 +78,7 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
       if (guests && room.maxOccupancy < guests) {
         return false;
       }
-      if (onlyAvailable && room.roomStatus !== RoomStatus.Available) {
+      if (onlyAvailable && !isRoomAvailable(room)) {
         return false;
       }
       if (keyword) {
@@ -87,8 +99,8 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
     } else {
       // Ưu tiên phòng còn trống lên trước
       list.sort((a, b) => {
-        const availA = a.roomStatus === RoomStatus.Available ? 0 : 1;
-        const availB = b.roomStatus === RoomStatus.Available ? 0 : 1;
+        const availA = isRoomAvailable(a) ? 0 : 1;
+        const availB = isRoomAvailable(b) ? 0 : 1;
         return availA - availB || a.basePricePerNight - b.basePricePerNight;
       });
     }
@@ -107,45 +119,50 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
   };
 
   return (
-    <section id="rooms" className="scroll-mt-24 py-12 sm:py-16">
-      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Editorial Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
-          <div className="space-y-2.5 max-w-2xl">
-            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-champagne-600">
-              <SparklesIcon size={14} />
-              Bộ sưu tập phòng & suite
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-obsidian-900 tracking-tight">
-              Chọn không gian nghỉ dưỡng dành riêng cho bạn
-            </h2>
-            <p className="text-sm sm:text-base text-slate-500">
-              Giá phòng minh bạch theo từng đêm, kiểm tra tình trạng trống trực tiếp từ hệ thống lễ tân ASA Grand.
-            </p>
-          </div>
+    <div className="relative py-20 sm:py-24 overflow-hidden">
+      <BotanicalLineArtFrame variant="light" />
 
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border ${
-                isLive
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-800 border-amber-200'
-              }`}
-            >
+      <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Section Editorial Heading */}
+        <ScrollReveal variant="unfold">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+            <div className="space-y-3 max-w-2xl">
+              <ForestChapterDivider roman="II" label="Biệt thự & phòng giữa tán rừng" />
+              <h2 className="font-display text-3xl sm:text-4xl font-bold text-forest-950 tracking-tight">
+                Không gian nghỉ dưỡng{' '}
+                <span className="font-poetic italic font-semibold text-champagne-600">
+                  giữa rừng nguyên sinh
+                </span>
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600">
+                Giá phòng minh bạch theo từng đêm, kiểm tra tình trạng trống trực tiếp từ hệ thống lễ tân ASA Grand.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs">
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isLive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-semibold border ${
+                  isLive
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
-              />
-              {isLive
-                ? 'Đồng bộ trực tiếp với SQL Server'
-                : 'Chế độ xem trước (Restart Backend để nối Live API)'}
-            </span>
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isLive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
+                {isLive
+                  ? 'Đồng bộ trực tiếp với SQL Server'
+                  : 'Chế độ xem trước (Restart Backend để nối Live API)'}
+              </span>
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Filter Bar */}
-        <div className="bg-white rounded-2xl border border-ivory-200 shadow-soft p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <ScrollReveal variant="fade-up" delayMs={80}>
+          <div className="bg-white rounded-2xl border border-ivory-200 shadow-soft p-4 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Category Tabs */}
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -228,6 +245,7 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
             )}
           </div>
         </div>
+        </ScrollReveal>
 
         {/* Loading State */}
         {isLoading && (
@@ -248,8 +266,33 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
           </div>
         )}
 
+        {/* Connection Error State (Production API Unavailable) */}
+        {!isLoading && isError && (
+          <div className="rounded-3xl bg-white border border-rose-200 shadow-soft p-14 text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+              <BedIcon size={26} />
+            </div>
+            <h3 className="text-lg font-bold text-obsidian-900">
+              Hệ thống đặt phòng trực tuyến đang tạm bảo trì kết nối
+            </h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Không thể đồng bộ quỹ phòng trống từ máy chủ trung tâm. Quý khách vui lòng thử lại hoặc liên hệ trực tiếp lễ tân ASA Grand.
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-semibold transition"
+              >
+                <RefreshIcon size={14} />
+                Thử kết nối lại
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Empty State */}
-        {!isLoading && filteredRooms.length === 0 && (
+        {!isLoading && !isError && filteredRooms.length === 0 && (
           <div className="rounded-3xl bg-white border border-ivory-200 shadow-soft p-14 text-center space-y-3">
             <div className="w-14 h-14 rounded-2xl bg-ivory-100 text-slate-400 flex items-center justify-center mx-auto">
               <BedIcon size={26} />
@@ -271,18 +314,21 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
         )}
 
         {/* Luxury Room Cards Grid */}
-        {!isLoading && filteredRooms.length > 0 && (
+        {!isLoading && !isError && filteredRooms.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filteredRooms.map((room) => {
+            {filteredRooms.map((room, idx) => {
               const visual = getRoomVisualProfile(room.roomTypeCode, room.roomTypeName);
-              const isAvailable = room.roomStatus === RoomStatus.Available;
-              const isBookable = room.roomStatus !== RoomStatus.Maintenance;
+              const isAvailable = isRoomAvailable(room);
+              const isBookable = room.roomStatus !== RoomStatus.Maintenance && isAvailable;
 
               return (
-                <article
+                <ScrollReveal
                   key={room.roomId}
-                  className="group rounded-3xl bg-white border border-ivory-200 shadow-soft hover:shadow-elevated transition-all duration-300 overflow-hidden flex flex-col"
+                  variant="unfold"
+                  delayMs={(idx % 3) * 100}
+                  className="h-full"
                 >
+                  <article className="luxury-card-hover group h-full rounded-3xl bg-white border border-ivory-200 shadow-soft overflow-hidden flex flex-col">
                   {/* Full-bleed Room Image */}
                   <div className="relative h-60 overflow-hidden bg-obsidian-900">
                     <img
@@ -312,7 +358,9 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/90 text-white text-[11px] font-bold">
-                          Đặt cho ngày khác
+                          {room.isAvailableForDates === false
+                            ? 'Đã có khách đặt ngày này'
+                            : 'Đặt cho ngày khác'}
                         </span>
                       )}
                     </div>
@@ -376,7 +424,7 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
                           type="button"
                           disabled={!isBookable}
                           onClick={() => dispatch(openGuestBookingModal(room))}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-champagne-600 disabled:bg-slate-300 text-white text-xs font-bold transition shadow-soft"
+                          className="btn-gold-shimmer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-forest-900 hover:bg-champagne-600 disabled:bg-slate-300 text-white text-xs font-bold transition shadow-soft"
                         >
                           {isBookable ? (
                             <>
@@ -390,12 +438,13 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
                       </div>
                     </div>
                   </div>
-                </article>
+                  </article>
+                </ScrollReveal>
               );
             })}
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 };

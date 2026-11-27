@@ -1,0 +1,10 @@
+services:
+  asa-rabbitmq:
+    image: rabbitmq:3-management
+    container_name: asa_pms_rabbitmq
+    ports:
+      - "5672:5672"    # Cổng giao tiếp AMQP cho .NET
+      - "15672:15672"  # Cổng giao diện quản trị Web (guest / guest)
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest

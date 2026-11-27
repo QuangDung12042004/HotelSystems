@@ -1,9 +1,14 @@
 import React, { useMemo } from 'react';
+import { useQueryState, parseAsString } from 'nuqs';
 import { RoomStatus } from '../rooms/types/room.types';
 import { usePublicRoomsQuery } from './api/guestQueries';
+import { ScrollProgressRibbon } from '../../components/ScrollReveal';
+import { AmbientForestCanvas } from '../../components/ForestCanvasParticles';
+import { ChapterPageRail, StoryPage } from '../../components/StoryPageStage';
 import { GuestNavbar } from './components/GuestNavbar';
 import { GuestHero } from './components/GuestHero';
 import { GuestRoomsSection } from './components/GuestRoomsSection';
+import { GuestDiningSection } from './components/GuestDiningSection';
 import { GuestExperienceSections } from './components/GuestExperienceSections';
 import { GuestBookingModal } from './components/GuestBookingModal';
 import { GuestRoomPreviewModal } from './components/GuestRoomPreviewModal';
@@ -14,13 +19,18 @@ interface GuestPortalProps {
 }
 
 export const GuestPortal: React.FC<GuestPortalProps> = ({ onOpenStaffPortal }) => {
-  const { data, isLoading } = usePublicRoomsQuery();
+  const [checkIn] = useQueryState('checkIn', parseAsString);
+  const [checkOut] = useQueryState('checkOut', parseAsString);
+  const { data, isLoading, isError, refetch } = usePublicRoomsQuery(checkIn, checkOut);
 
   const rooms = useMemo(() => data?.rooms ?? [], [data]);
   const isLive = data?.isLive ?? false;
 
   const availableCount = useMemo(
-    () => rooms.filter((r) => r.roomStatus === RoomStatus.Available).length,
+    () =>
+      rooms.filter(
+        (r) => r.isAvailableForDates ?? (r.roomStatus === RoomStatus.Available)
+      ).length,
     [rooms]
   );
 
@@ -35,18 +45,39 @@ export const GuestPortal: React.FC<GuestPortalProps> = ({ onOpenStaffPortal }) =
   }, [rooms]);
 
   return (
-    <div className="min-h-screen bg-ivory-100 text-obsidian-900">
+    <div className="min-h-screen bg-forest-950 text-obsidian-900 overflow-x-clip">
+      <ScrollProgressRibbon />
+      <AmbientForestCanvas />
+      <ChapterPageRail />
       <GuestNavbar onOpenStaffPortal={onOpenStaffPortal} />
 
-      <main>
+      <main className="relative">
+        {/* Chương I: Cổng Khu Rừng Sanctuary */}
         <GuestHero
           availableCount={availableCount}
           isLive={isLive}
           roomTypeCodes={roomTypeCodes}
         />
 
-        <GuestRoomsSection rooms={rooms} isLoading={isLoading} isLive={isLive} />
+        {/* Chương II: Bộ Sưu Tập Biệt Thự & Phòng Giữa Tán Rừng */}
+        <StoryPage id="rooms" zIndex={20} bgClass="bg-ivory-100 text-obsidian-900">
+          <GuestRoomsSection
+            rooms={rooms}
+            isLoading={isLoading}
+            isLive={isLive}
+            isError={isError}
+            onRetry={() => {
+              void refetch();
+            }}
+          />
+        </StoryPage>
 
+        {/* Chương III: Tinh Hoa Ẩm Thực Rừng Đêm (Nối Live POS) */}
+        <StoryPage id="dining" zIndex={30} bgClass="bg-forest-950 text-white">
+          <GuestDiningSection />
+        </StoryPage>
+
+        {/* Chương IV & V: Hồ Bơi Tầng Tán Lá, Spa & Dấu Ấn Khách Hàng */}
         <GuestExperienceSections onOpenStaffPortal={onOpenStaffPortal} />
       </main>
 

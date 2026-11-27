@@ -1,12 +1,9 @@
 ﻿using Hotel.Domain.Entities;
+using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
 using Hotel.Infrastructure.Persistence.Repositories;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Hotel.Infrastructure.Persistence
 {
@@ -29,7 +26,16 @@ namespace Hotel.Infrastructure.Persistence
 
         public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            return await _context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                return await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new ConcurrencyException(
+                    "Dữ liệu phòng hoặc đơn đặt phòng vừa được một nhân viên khác cập nhật trước đó. Vui lòng tải lại màn hình và thử lại.",
+                    ex);
+            }
         }
         public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
         {
@@ -43,8 +49,10 @@ namespace Hotel.Infrastructure.Persistence
         {
             try
             {
-                await _context.SaveChangesAsync(cancellationToken);
-                if (_currentTransaction != null)
+                // Gọi qua hàm SaveChangesAsync nội bộ ở trên để luôn bắt được DbUpdateConcurrencyException
+                await SaveChangesAsync(cancellationToken);
+
+                if (_currentTransaction is not null)
                 {
                     await _currentTransaction.CommitAsync(cancellationToken);
                 }
@@ -56,7 +64,7 @@ namespace Hotel.Infrastructure.Persistence
             }
             finally
             {
-                if (_currentTransaction != null)
+                if (_currentTransaction is not null)
                 {
                     await _currentTransaction.DisposeAsync();
                     _currentTransaction = null;
@@ -88,5 +96,7 @@ namespace Hotel.Infrastructure.Persistence
             _context.Dispose();
             GC.SuppressFinalize(this);
         }
+
+
     }
 }

@@ -1,12 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../store';
+import { isAdminOrManager } from '../../../store/authSlice';
 import {
   closeRoomDetail,
   openCheckInModal,
   openCheckOutModal,
 } from '../../../store/uiSlice';
-import { ROOM_STATUS_META, RoomStatus } from '../types/room.types';
-import { useCleanRoomMutation } from '../api/roomQueries';
+import { ROOM_STATUS_META, RoomStatus, RoomTypeOption } from '../types/room.types';
+import {
+  useCleanRoomMutation,
+  useDeleteRoomMutation,
+  useToggleMaintenanceMutation,
+  useUpdateRoomMutation,
+} from '../api/roomQueries';
 import {
   calculateNights,
   formatDateVi,
@@ -16,24 +22,87 @@ import {
 import {
   BedIcon,
   CalendarIcon,
+  CheckIcon,
   CloseIcon,
   LogInIcon,
   LogOutIcon,
+  SlidersIcon,
   SparklesIcon,
   SpinnerIcon,
+  TrashIcon,
   UsersIcon,
+  WrenchIcon,
 } from '../../../components/Icons';
 
-export const RoomDetailDrawer: React.FC = () => {
+interface RoomDetailDrawerProps {
+  roomTypes: RoomTypeOption[];
+}
+
+export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes }) => {
   const dispatch = useAppDispatch();
   const room = useAppSelector((state) => state.ui.selectedRoomDetail);
+  const user = useAppSelector((state) => state.auth.user);
+
   const cleanMutation = useCleanRoomMutation();
+  const maintenanceMutation = useToggleMaintenanceMutation();
+  const updateRoomMutation = useUpdateRoomMutation();
+  const deleteRoomMutation = useDeleteRoomMutation();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editRoomTypeId, setEditRoomTypeId] = useState('');
+  const [editFloor, setEditFloor] = useState(1);
+  const [editPrice, setEditPrice] = useState(0);
+
+  useEffect(() => {
+    if (room) {
+      setIsEditing(false);
+      setEditRoomTypeId(room.roomTypeId);
+      setEditFloor(room.floor);
+      setEditPrice(room.basePricePerNight);
+    }
+  }, [room]);
 
   if (!room) return null;
+
+  const canManage = isAdminOrManager(user?.role);
+  const canOperate = canManage || user?.role?.toLowerCase() === 'receptionist';
 
   const meta = ROOM_STATUS_META[room.roomStatus] ?? ROOM_STATUS_META[RoomStatus.Maintenance];
   const nights = calculateNights(room.checkInDate, room.checkOutDate);
   const estimatedStayTotal = nights * room.basePricePerNight;
+  const posCharges = room.currentPosCharges ?? 0;
+  const totalEstimated = estimatedStayTotal + posCharges;
+
+  const handleSaveRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editRoomTypeId || editFloor <= 0 || editPrice < 0) return;
+
+    updateRoomMutation.mutate(
+      {
+        roomId: room.roomId,
+        roomNumber: room.roomNumber,
+        roomTypeId: editRoomTypeId,
+        floor: editFloor,
+        basePricePerNight: editPrice,
+      },
+      {
+        onSuccess: () => {
+          setIsEditing(false);
+          dispatch(closeRoomDetail());
+        },
+      }
+    );
+  };
+
+  const handleDeleteRoom = () => {
+    if (!window.confirm(`Xác nhận xóa phòng P.${room.roomNumber} khỏi hệ thống?`)) return;
+    deleteRoomMutation.mutate(
+      { roomId: room.roomId, roomNumber: room.roomNumber },
+      {
+        onSuccess: () => dispatch(closeRoomDetail()),
+      }
+    );
+  };
 
   return (
     <div
@@ -59,14 +128,30 @@ export const RoomDetailDrawer: React.FC = () => {
               {room.roomTypeName} · Tầng {room.floor}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => dispatch(closeRoomDetail())}
-            aria-label="Đóng chi tiết phòng"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
-          >
-            <CloseIcon size={18} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setIsEditing((prev) => !prev)}
+                title="Chỉnh sửa thông tin phòng"
+                className={`p-1.5 rounded-lg transition ${
+                  isEditing
+                    ? 'bg-champagne-500 text-obsidian-950'
+                    : 'text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <SlidersIcon size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => dispatch(closeRoomDetail())}
+              aria-label="Đóng chi tiết phòng"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+            >
+              <CloseIcon size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Drawer Body */}
@@ -83,6 +168,88 @@ export const RoomDetailDrawer: React.FC = () => {
               {meta.label}
             </span>
           </div>
+
+          {/* Quick Edit Form (Admin / Manager) */}
+          {isEditing && canManage && (
+            <form
+              onSubmit={handleSaveRoom}
+              className="rounded-2xl border border-champagne-400/50 bg-champagne-100/20 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-obsidian-900">
+                  Cập nhật thông tin P.{room.roomNumber}
+                </h4>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Hạng phòng
+                </label>
+                <select
+                  value={editRoomTypeId}
+                  onChange={(e) => setEditRoomTypeId(e.target.value)}
+                  className="w-full rounded-xl border border-ivory-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-obsidian-900"
+                >
+                  {roomTypes.map((rt) => (
+                    <option key={rt.id} value={rt.id}>
+                      {rt.code} — {rt.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Số tầng
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={editFloor}
+                    onChange={(e) => setEditFloor(Number(e.target.value))}
+                    className="w-full rounded-xl border border-ivory-300 bg-white px-3 py-2 text-xs font-mono font-semibold outline-none focus:border-obsidian-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Giá / đêm (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50000}
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(Number(e.target.value))}
+                    className="w-full rounded-xl border border-ivory-300 bg-white px-3 py-2 text-xs font-mono font-semibold outline-none focus:border-obsidian-900"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateRoomMutation.isPending}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-semibold disabled:opacity-60"
+                >
+                  {updateRoomMutation.isPending ? (
+                    <SpinnerIcon size={13} />
+                  ) : (
+                    <CheckIcon size={13} />
+                  )}
+                  Lưu thay đổi
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Room Specifications */}
           <div className="grid grid-cols-2 gap-3">
@@ -149,11 +316,27 @@ export const RoomDetailDrawer: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-rose-200/70 text-xs">
-                <span className="text-rose-800">Tạm tính tiền phòng ({nights} đêm)</span>
-                <span className="font-mono font-bold text-rose-950 tabular-nums">
-                  {formatVnd(estimatedStayTotal)}
-                </span>
+              <div className="space-y-1.5 pt-3 border-t border-rose-200/70 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-rose-800">Tạm tính tiền phòng ({nights} đêm)</span>
+                  <span className="font-mono font-bold text-rose-950 tabular-nums">
+                    {formatVnd(estimatedStayTotal)}
+                  </span>
+                </div>
+                {posCharges > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-amber-800">Phí nhà hàng POS đã treo</span>
+                    <span className="font-mono font-bold text-amber-700 tabular-nums">
+                      {formatVnd(posCharges)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-1.5 border-t border-rose-200/50">
+                  <span className="font-semibold text-rose-900">Tổng tạm tính</span>
+                  <span className="font-mono font-extrabold text-rose-950 tabular-nums">
+                    {formatVnd(totalEstimated)}
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
@@ -167,6 +350,72 @@ export const RoomDetailDrawer: React.FC = () => {
               <p className="text-[11px] text-slate-500">
                 Thông tin đơn đặt phòng sẽ hiển thị tại đây ngay khi khách làm thủ tục Check-in.
               </p>
+            </div>
+          )}
+
+          {/* Maintenance & Admin Operations */}
+          {(canOperate || canManage) && room.roomStatus !== RoomStatus.Occupied && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Quản lý kỹ thuật &amp; vòng đời phòng
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {canOperate &&
+                  (room.roomStatus === RoomStatus.Available ||
+                    room.roomStatus === RoomStatus.Dirty) && (
+                    <button
+                      type="button"
+                      disabled={maintenanceMutation.isPending}
+                      onClick={() =>
+                        maintenanceMutation.mutate(
+                          {
+                            roomId: room.roomId,
+                            roomNumber: room.roomNumber,
+                            enableMaintenance: true,
+                          },
+                          { onSuccess: () => dispatch(closeRoomDetail()) }
+                        )
+                      }
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition disabled:opacity-60"
+                    >
+                      <WrenchIcon size={14} />
+                      Đưa vào bảo trì
+                    </button>
+                  )}
+
+                {canOperate && room.roomStatus === RoomStatus.Maintenance && (
+                  <button
+                    type="button"
+                    disabled={maintenanceMutation.isPending}
+                    onClick={() =>
+                      maintenanceMutation.mutate(
+                        {
+                          roomId: room.roomId,
+                          roomNumber: room.roomNumber,
+                          enableMaintenance: false,
+                        },
+                        { onSuccess: () => dispatch(closeRoomDetail()) }
+                      )
+                    }
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <CheckIcon size={14} />
+                    Hoàn tất bảo trì (Mở phòng)
+                  </button>
+                )}
+
+                {canManage && (
+                  <button
+                    type="button"
+                    disabled={deleteRoomMutation.isPending}
+                    onClick={handleDeleteRoom}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <TrashIcon size={14} />
+                    Xóa phòng
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

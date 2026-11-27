@@ -346,6 +346,41 @@ export const TrashIcon: React.FC<IconProps> = ({ size, ...props }) => (
   </svg>
 );
 
+export const PrinterIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect width="12" height="8" x="6" y="14" />
+  </svg>
+);
+
+export const UtensilsIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+    <path d="M7 2v20" />
+    <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+  </svg>
+);
+
+export const LeafIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+  </svg>
+);
+
+export const ChevronUpIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="m18 15-6-6-6 6" />
+  </svg>
+);
+
+export const ChevronDownIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
 export const SpinnerIcon: React.FC<IconProps> = ({ size = 18, className = '', ...props }) => (
   <svg
     width={size}

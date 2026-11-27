@@ -2,7 +2,7 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { RoomRackItem, RoomTypeOption } from '../features/rooms/types/room.types';
 
 export type RoomViewMode = 'grid' | 'floor' | 'table';
-export type AppSection = 'rack' | 'room-types';
+export type AppSection = 'rack' | 'bookings' | 'room-types' | 'pos' | 'staff' | 'reports';
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
 export interface ToastItem {

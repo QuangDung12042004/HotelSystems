@@ -127,7 +127,7 @@ export const GuestBookingModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-obsidian-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={handleClose}
     >
       <div
@@ -211,18 +211,18 @@ export const GuestBookingModal: React.FC = () => {
           /* Reservation Form */
           <>
             {/* Top Room Banner */}
-            <div className="relative h-36 sm:h-40 bg-obsidian-950 overflow-hidden">
+            <div className="relative h-36 sm:h-40 bg-forest-950 overflow-hidden">
               <img
                 src={visual.image}
                 alt={room.roomTypeName}
                 className="w-full h-full object-cover opacity-55"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-obsidian-950 via-obsidian-950/50 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-forest-950 via-forest-950/55 to-transparent" />
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Đóng"
-                className="absolute top-4 right-4 p-2 rounded-xl bg-obsidian-950/60 text-white/80 hover:text-white hover:bg-obsidian-950 transition"
+                className="absolute top-4 right-4 p-2 rounded-xl bg-forest-950/65 text-white/80 hover:text-white hover:bg-forest-950 transition"
               >
                 <CloseIcon size={18} />
               </button>

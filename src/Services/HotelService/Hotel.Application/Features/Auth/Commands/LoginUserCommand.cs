@@ -37,7 +37,7 @@ namespace Hotel.Application.Features.Auth.Commands
             var user = await _unitOfWork.Users.GetByUserNameAsync(request.Username, cancellationToken);
             if (user == null || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
             {
-                throw new Exception("Tên đăng nhập hoặc mật khẩu không đúng.");
+                throw new DomainException("Tên đăng nhập hoặc mật khẩu không đúng.");
             }
             if (!user.IsActive)
             {

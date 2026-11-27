@@ -1,0 +1,192 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: asa-sqlserver
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "${MSSQL_PID:-Express}"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD}"
+    volumes:
+      - asa_sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -x /opt/mssql-tools18/bin/sqlcmd ]; then /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q \"SELECT 1\"; else /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -Q \"SELECT 1\"; fi",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 25s
+    networks:
+      - asa-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: asa-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-guest}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASS:-guest}"
+    ports:
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - asa_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - asa-net
+
+  hotel-api:
+    build:
+      context: .
+      dockerfile: Services/HotelService/Hotel.API/Dockerfile
+    container_name: asa-hotel-api
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__HotelDbConnection: "Server=sqlserver,1433;Database=${HOTEL_DB_NAME:-ASA_PMS_HotelDb};User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      JwtSettings__SecretKey: "${JWT_SECRET_KEY}"
+      JwtSettings__Issuer: "${JWT_ISSUER:-ASA_PMS_Hotel}"
+      JwtSettings__Audience: "${JWT_AUDIENCE:-ASA_PMS_Clients}"
+      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-120}"
+      RabbitMq__HostName: "rabbitmq"
+      RabbitMq__Port: "5672"
+      RabbitMq__UserName: "${RABBITMQ_USER:-guest}"
+      RabbitMq__Password: "${RABBITMQ_PASS:-guest}"
+      SeedSettings__AdminUserName: "${SEED_ADMIN_USERNAME:-admin}"
+      SeedSettings__AdminFullName: "${SEED_ADMIN_FULLNAME:-ASA System Administrator}"
+      SeedSettings__AdminPassword: "${SEED_ADMIN_PASSWORD}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - asa-net
+
+  foodorder-api:
+    build:
+      context: .
+      dockerfile: Services/FoodOrderService/FoodOrder.API/Dockerfile
+    container_name: asa-foodorder-api
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__PosDbConnection: "Server=sqlserver,1433;Database=${POS_DB_NAME:-ASA_PMS_PosDb};User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      JwtSettings__SecretKey: "${JWT_SECRET_KEY}"
+      JwtSettings__Issuer: "${JWT_ISSUER:-ASA_PMS_Hotel}"
+      JwtSettings__Audience: "${JWT_AUDIENCE:-ASA_PMS_Clients}"
+      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-120}"
+      RabbitMq__HostName: "rabbitmq"
+      RabbitMq__Port: "5672"
+      RabbitMq__UserName: "${RABBITMQ_USER:-guest}"
+      RabbitMq__Password: "${RABBITMQ_PASS:-guest}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - asa-net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ApiGateway/Dockerfile
+    container_name: asa-api-gateway
+    restart: unless-stopped
+    depends_on:
+      hotel-api:
+        condition: service_healthy
+      foodorder-api:
+        condition: service_healthy
+    ports:
+      - "${GATEWAY_PORT:-5000}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_URLS: "http://+:8080"
+      Cors__AllowedOriginsCsv: "${CORS_ALLOWED_ORIGINS_CSV:-http://localhost}"
+      ReverseProxy__Clusters__hotel-cluster__Destinations__hotel-api-1__Address: "http://hotel-api:8080"
+      ReverseProxy__Clusters__pos-cluster__Destinations__pos-api-1__Address: "http://foodorder-api:8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - asa-net
+
+  webclient:
+    build:
+      context: ./WebClient
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: "/api"
+    container_name: asa-webclient
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-80}:80"
+    networks:
+      - asa-net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: asa-cloudflared
+    restart: unless-stopped
+    depends_on:
+      webclient:
+        condition: service_started
+    # Named Tunnel cố định nối thẳng tên miền Cloudflare về webclient:80
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - asa-net
+
+volumes:
+  asa_sqlserver_data:
+  asa_rabbitmq_data:
+
+networks:
+  asa-net:
+    driver: bridge

@@ -22,6 +22,10 @@ namespace Hotel.Infrastructure.Persistence.Repositories
         {
             return await _dbSet.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
         }
+        public async Task<IReadOnlyList<T>> GetAllAsync(CancellationToken cancellationToken = default)
+        {
+            return await _dbSet.AsNoTracking().ToListAsync(cancellationToken);
+        }
         public async Task AddAsync(T entity, CancellationToken cancellationToken = default)
         {
             await _dbSet.AddAsync(entity, cancellationToken);

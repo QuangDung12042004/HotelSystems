@@ -54,6 +54,11 @@ public class AsaExceptionMiddleware
                 errorMessage = domainEx.Message;
                 _logger.LogWarning("Lỗi nghiệp vụ: {Message}", domainEx.Message);
                 break;
+            case ConcurrencyException concurrencyEx:
+                statusCode = (int)HttpStatusCode.Conflict; // 409 Conflict
+                errorMessage = concurrencyEx.Message;
+                _logger.LogWarning("Xung đột dữ liệu đồng thời (409): {Message}", concurrencyEx.Message);
+                break;
 
             default:
                 statusCode = (int)HttpStatusCode.InternalServerError;

@@ -1,7 +1,9 @@
 ﻿using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Hotel.Infrastructure.Persistence;
@@ -14,33 +16,69 @@ public static class DbInitializer
         var context = scope.ServiceProvider.GetRequiredService<HotelDbContext>();
         var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<HotelDbContext>>();
+        var environment = scope.ServiceProvider.GetService<IHostEnvironment>();
+        var configuration = scope.ServiceProvider.GetService<IConfiguration>();
+        bool isDevelopment = environment is null || environment.IsDevelopment();
 
         try
         {
             // Tự động chạy Migration nếu Database chưa được tạo
             await context.Database.MigrateAsync();
 
-            // 1. Seed từng tài khoản mẫu: thiếu tài khoản nào thì tạo tài khoản đó
-            var users = new (string UserName, string FullName, string Role)[]
+            // 1. Seed tài khoản theo môi trường (Production không seed mật khẩu yếu 123456)
+            if (isDevelopment)
             {
-                ("admin", "Admin", "Admin"),
-                ("manager", "Quản Lý Khách Sạn (Manager)", "Manager"),
-                ("letan", "Lương Quang Dũng (Lễ Tân)", "Receptionist"),
-            };
+                var users = new (string UserName, string FullName, string Role)[]
+                {
+                    ("admin", "Admin", "Admin"),
+                    ("manager", "Quản Lý Khách Sạn (Manager)", "Manager"),
+                    ("letan", "Lương Quang Dũng (Lễ Tân)", "Receptionist"),
+                };
 
-            foreach (var (userName, fullName, role) in users)
-            {
-                var exists = await context.Users.IgnoreQueryFilters().AnyAsync(u => u.UserName == userName);
-                if (exists) continue;
+                foreach (var (userName, fullName, role) in users)
+                {
+                    var exists = await context.Users.IgnoreQueryFilters().AnyAsync(u => u.UserName == userName);
+                    if (exists) continue;
 
-                await context.Users.AddAsync(new AppUser(
-                    userName: userName,
-                    passwordHash: passwordHasher.HashPassword("123456"),
-                    fullName: fullName,
-                    role: role));
-                logger.LogInformation("Đã tạo tài khoản mẫu: {UserName}/123456", userName);
+                    await context.Users.AddAsync(new AppUser(
+                        userName: userName,
+                        passwordHash: passwordHasher.HashPassword("123456"),
+                        fullName: fullName,
+                        role: role));
+                    logger.LogInformation("Đã tạo tài khoản mẫu: {UserName}/123456", userName);
+                }
+                await context.SaveChangesAsync();
             }
-            await context.SaveChangesAsync();
+            else
+            {
+                bool hasAnyUser = await context.Users.IgnoreQueryFilters().AnyAsync();
+                if (!hasAnyUser)
+                {
+                    string? adminPassword = configuration?["SeedSettings:AdminPassword"]?.Trim();
+                    string adminUserName = string.IsNullOrWhiteSpace(configuration?["SeedSettings:AdminUserName"])
+                        ? "admin"
+                        : configuration!["SeedSettings:AdminUserName"]!.Trim();
+                    string adminFullName = string.IsNullOrWhiteSpace(configuration?["SeedSettings:AdminFullName"])
+                        ? "System Administrator"
+                        : configuration!["SeedSettings:AdminFullName"]!.Trim();
+
+                    if (!string.IsNullOrWhiteSpace(adminPassword) && adminPassword.Length >= 8)
+                    {
+                        await context.Users.AddAsync(new AppUser(
+                            userName: adminUserName,
+                            passwordHash: passwordHasher.HashPassword(adminPassword),
+                            fullName: adminFullName,
+                            role: "Admin"));
+                        await context.SaveChangesAsync();
+                        logger.LogInformation("Đã khởi tạo tài khoản Admin Production ({UserName}).", adminUserName);
+                    }
+                    else
+                    {
+                        logger.LogWarning(
+                            "Môi trường Production chưa cấu hình SeedSettings:AdminPassword (>= 8 ký tự). Bỏ qua tạo Admin mặc định.");
+                    }
+                }
+            }
 
             // 2. Seed hạng phòng: thiếu mã nào thì tạo mã đó
             var roomTypeSeeds = new (string Code, string Name, int MaxOccupancy, decimal Price)[]

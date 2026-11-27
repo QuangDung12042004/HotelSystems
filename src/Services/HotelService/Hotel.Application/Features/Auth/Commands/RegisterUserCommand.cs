@@ -1,5 +1,6 @@
 ﻿using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
+using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
 using MediatR;
 
@@ -23,12 +24,12 @@ namespace Hotel.Application.Features.Auth.Commands
         {
             if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
             {
-                throw new ArgumentException("Mật khẩu phải có ít nhất 6 ký tự.");
+                throw new DomainException("Mật khẩu phải có ít nhất 6 ký tự.");
             }
             bool exists = await _unitOfWork.Users.IsUsernameExistsAsync(request.UserName, cancellationToken);
             if (exists)
             {
-                throw new ArgumentException($"Tên đăng nhập {request.UserName} đã tồn tại.");
+                throw new DomainException($"Tên đăng nhập {request.UserName} đã tồn tại.");
             }
             string passwordHash = _passwordHasher.HashPassword(request.Password);
             var user = new AppUser(

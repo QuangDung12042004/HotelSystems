@@ -1,10 +1,5 @@
 ﻿using Hotel.Domain.Common;
 using Hotel.Domain.Exceptions;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Hotel.Domain.Entities
 {
@@ -34,18 +29,25 @@ namespace Hotel.Domain.Entities
             if (string.IsNullOrWhiteSpace(fullName))
                 throw new DomainException("Họ tên nhân viên không được để trống.");
 
-            if (!AllowedRoles.Contains(role.Trim()))
-                throw new DomainException("Vai trò (Role) không hợp lệ. Chỉ chấp nhận: Manager, Receptionist, Cashier.");
+            var matchedRole = AllowedRoles.FirstOrDefault(r => string.Equals(r, role.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (matchedRole is null)
+                throw new DomainException("Vai trò (Role) không hợp lệ. Chỉ chấp nhận: Admin, Manager, Receptionist, Cashier.");
 
             UserName = userName.Trim().ToLowerInvariant();
             PasswordHash = passwordHash;
             FullName = fullName.Trim();
-            Role = role.Trim();
+            Role = matchedRole;
             IsActive = true;
         }
         public void Deactivate()
         {
             IsActive = false;
+            MarkAsUpdated();
+        }
+        public void Activate()
+        {
+            IsActive = true;
+            MarkAsUpdated();
         }
     }
 }

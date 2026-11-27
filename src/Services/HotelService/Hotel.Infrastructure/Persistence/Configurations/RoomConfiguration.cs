@@ -1,11 +1,6 @@
 ﻿using Hotel.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Hotel.Infrastructure.Persistence.Configurations
 {
@@ -23,6 +18,8 @@ namespace Hotel.Infrastructure.Persistence.Configurations
                 .IsRequired();
             builder.Property(r => r.Status)
                 .HasConversion<int>(); // Chuyển đổi enum sang string khi lưu vào cơ sở dữ liệu
+            builder.Property(r => r.RowVersion)
+                .IsRowVersion();
             builder.HasIndex(r => r.RoomNumber)
                 .IsUnique() // Đảm bảo rằng RoomNumber là duy nhất
                 .HasFilter("Isdeleted = 0"); // Chỉ áp dụng chỉ mục cho các bản ghi chưa bị xóa 

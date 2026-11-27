@@ -22,6 +22,8 @@ export interface RoomRackItem {
   currentGuestName: string | null;
   checkInDate: string | null;
   checkOutDate: string | null;
+  currentPosCharges?: number;
+  currentTotalAmount?: number;
 }
 
 export interface RoomTypeOption {

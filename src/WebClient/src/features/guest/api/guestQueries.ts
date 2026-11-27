@@ -6,12 +6,39 @@ import { pushToast } from '../../../store/uiSlice';
 import { ROOM_RACK_KEY } from '../../rooms/api/roomQueries';
 import { calculateNights } from '../../../utils/format';
 import {
+  FALLBACK_PUBLIC_MENU,
   FALLBACK_PUBLIC_ROOMS,
   GuestBookingReceipt,
+  PublicMenuItem,
   PublicRoomItem,
 } from '../types/guest.types';
 
 export const PUBLIC_ROOMS_KEY = ['public-rooms'] as const;
+export const PUBLIC_POS_MENU_KEY = ['public-pos-menu'] as const;
+
+export interface PublicMenuResult {
+  items: PublicMenuItem[];
+  isLive: boolean;
+}
+
+// Lấy thực đơn nhà hàng công khai cho Website khách hàng (GET /api/pos/menu/public)
+export const usePublicPosMenuQuery = () => {
+  return useQuery({
+    queryKey: PUBLIC_POS_MENU_KEY,
+    retry: false,
+    queryFn: async (): Promise<PublicMenuResult> => {
+      try {
+        const response = await axiosClient.get<PublicMenuItem[]>('/pos/menu/public');
+        return { items: response.data, isLive: true };
+      } catch (err) {
+        if (import.meta.env.PROD) {
+          throw err;
+        }
+        return { items: FALLBACK_PUBLIC_MENU, isLive: false };
+      }
+    },
+  });
+};
 
 export interface PublicRoomsResult {
   rooms: PublicRoomItem[];
@@ -19,20 +46,66 @@ export interface PublicRoomsResult {
 }
 
 // Lấy danh sách phòng công khai cho Website khách hàng (GET /api/rooms/public)
-export const usePublicRoomsQuery = () => {
+export const usePublicRoomsQuery = (
+  checkIn?: string | null,
+  checkOut?: string | null
+) => {
+  const hasValidRange = Boolean(checkIn && checkOut && checkOut > checkIn);
+
   return useQuery({
-    queryKey: PUBLIC_ROOMS_KEY,
+    queryKey: [...PUBLIC_ROOMS_KEY, hasValidRange ? checkIn : null, hasValidRange ? checkOut : null],
     retry: false,
     queryFn: async (): Promise<PublicRoomsResult> => {
       try {
-        const response = await axiosClient.get<PublicRoomItem[]>('/rooms/public');
+        const params: Record<string, string> = {};
+        if (hasValidRange) {
+          params.checkIn = `${checkIn}T00:00:00.000Z`;
+          params.checkOut = `${checkOut}T00:00:00.000Z`;
+        }
+        const response = await axiosClient.get<PublicRoomItem[]>('/rooms/public', { params });
         return { rooms: response.data, isLive: true };
-      } catch {
-        // Nếu Backend chưa rebuild để mở /api/rooms/public, hiển thị dữ liệu mẫu chuẩn để trang khách hàng vẫn trải nghiệm mượt
+      } catch (err) {
+        if (import.meta.env.PROD) {
+          throw err;
+        }
+        // Ở chế độ Dev local khi Backend chưa chạy, hiển thị dữ liệu mẫu để preview giao diện
         return { rooms: FALLBACK_PUBLIC_ROOMS, isLive: false };
       }
     },
   });
+};
+
+export interface PublicBookingLookupResult {
+  id: string;
+  bookingCode: string;
+  roomNumber: string;
+  roomTypeName: string;
+  guestName: string;
+  maskedPhone: string;
+  checkInDate: string;
+  checkOutDate: string;
+  pricePerNight: number;
+  posCharges: number;
+  totalAmount: number;
+  status: number;
+  statusName: string;
+  createdAt: string;
+  checkInDeadlineUtc: string;
+  holdExtensionMinutes: number;
+  holdNote?: string | null;
+}
+
+export const lookupPublicBooking = async (
+  code: string,
+  phone: string
+): Promise<PublicBookingLookupResult> => {
+  const response = await axiosClient.get<PublicBookingLookupResult>('/bookings/public/lookup', {
+    params: {
+      code: code.trim(),
+      phone: phone.trim(),
+    },
+  });
+  return response.data;
 };
 
 export interface SubmitGuestBookingInput {

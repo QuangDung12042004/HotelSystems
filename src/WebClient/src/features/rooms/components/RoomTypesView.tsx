@@ -1,16 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../store';
 import { isAdminOrManager } from '../../../store/authSlice';
 import {
   openCreateRoomModal,
   openCreateRoomTypeModal,
 } from '../../../store/uiSlice';
+import { useUpdateRoomTypeMutation } from '../api/roomQueries';
 import { RoomRackItem, RoomStatus, RoomTypeOption } from '../types/room.types';
 import { formatVnd } from '../../../utils/format';
 import {
   BedIcon,
+  CheckIcon,
+  CloseIcon,
   LayersIcon,
   PlusIcon,
+  SlidersIcon,
+  SpinnerIcon,
   UsersIcon,
 } from '../../../components/Icons';
 
@@ -27,6 +32,39 @@ export const RoomTypesView: React.FC<RoomTypesViewProps> = ({
   const user = useAppSelector((state) => state.auth.user);
   const canManage = isAdminOrManager(user?.role);
 
+  const updateRoomTypeMutation = useUpdateRoomTypeMutation();
+
+  const [editingType, setEditingType] = useState<RoomTypeOption | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editMaxOccupancy, setEditMaxOccupancy] = useState(2);
+  const [editDefaultPrice, setEditDefaultPrice] = useState(0);
+
+  const openEdit = (rt: RoomTypeOption) => {
+    setEditingType(rt);
+    setEditName(rt.name);
+    setEditMaxOccupancy(rt.maxOccupancy);
+    setEditDefaultPrice(rt.defaultPricePerNight);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingType || !editName.trim() || editMaxOccupancy < 1 || editDefaultPrice < 0) {
+      return;
+    }
+
+    updateRoomTypeMutation.mutate(
+      {
+        roomTypeId: editingType.id,
+        name: editName.trim(),
+        maxOccupancy: editMaxOccupancy,
+        defaultPricePerNight: editDefaultPrice,
+      },
+      {
+        onSuccess: () => setEditingType(null),
+      }
+    );
+  };
+
   return (
     <div className="space-y-6 animate-fade-up">
       {/* Intro Banner */}
@@ -38,7 +76,7 @@ export const RoomTypesView: React.FC<RoomTypesViewProps> = ({
             Cấu trúc hạng phòng
           </div>
           <h2 className="font-display text-2xl sm:text-3xl text-white">
-            Danh mục Hạng phòng & Biểu giá niêm yết
+            Danh mục Hạng phòng &amp; Biểu giá niêm yết
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
             Quản lý các hạng phòng tiêu chuẩn của khách sạn và gán nhanh khi khởi tạo phòng vật lý mới.
@@ -91,8 +129,20 @@ export const RoomTypesView: React.FC<RoomTypesViewProps> = ({
                         {type.name}
                       </h3>
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-ivory-100 text-champagne-600 flex items-center justify-center shrink-0">
-                      <BedIcon size={20} />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(type)}
+                          title={`Chỉnh sửa hạng ${type.code}`}
+                          className="p-2 rounded-xl border border-ivory-200 text-slate-500 hover:text-obsidian-900 hover:bg-ivory-100 transition"
+                        >
+                          <SlidersIcon size={15} />
+                        </button>
+                      )}
+                      <div className="w-10 h-10 rounded-xl bg-ivory-100 text-champagne-600 flex items-center justify-center">
+                        <BedIcon size={20} />
+                      </div>
                     </div>
                   </div>
 
@@ -143,6 +193,105 @@ export const RoomTypesView: React.FC<RoomTypesViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Edit RoomType Modal */}
+      {editingType && (
+        <div
+          className="fixed inset-0 z-50 bg-obsidian-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditingType(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-ivory-200 shadow-elevated w-full max-w-md overflow-hidden animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-obsidian-900 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">
+                  Chỉnh sửa hạng phòng — {editingType.code}
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Cập nhật tên hạng phòng, sức chứa và giá niêm yết mặc định
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingType(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Tên hạng phòng
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                    Sức chứa tối đa
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    required
+                    value={editMaxOccupancy}
+                    onChange={(e) => setEditMaxOccupancy(Number(e.target.value))}
+                    className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm font-mono bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                    Giá mặc định (VNĐ)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50000}
+                    required
+                    value={editDefaultPrice}
+                    onChange={(e) => setEditDefaultPrice(Number(e.target.value))}
+                    className="w-full rounded-xl border border-ivory-300 px-3.5 py-2.5 text-sm font-mono bg-ivory-50/50 focus:bg-white focus:border-obsidian-900 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-ivory-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingType(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateRoomTypeMutation.isPending}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-semibold disabled:opacity-60"
+                >
+                  {updateRoomTypeMutation.isPending ? (
+                    <SpinnerIcon size={14} />
+                  ) : (
+                    <CheckIcon size={14} />
+                  )}
+                  Lưu hạng phòng
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

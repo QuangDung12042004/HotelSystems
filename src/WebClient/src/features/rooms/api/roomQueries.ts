@@ -8,9 +8,21 @@ import {
   CreateRoomPayload,
   CreateRoomTypePayload,
   RoomRackItem,
+  RoomTypeOption,
 } from '../types/room.types';
 
 export const ROOM_RACK_KEY = ['room-rack'] as const;
+export const ROOM_TYPES_KEY = ['room-types'] as const;
+
+export const useRoomTypesQuery = () => {
+  return useQuery({
+    queryKey: ROOM_TYPES_KEY,
+    queryFn: async (): Promise<RoomTypeOption[]> => {
+      const response = await axiosClient.get<RoomTypeOption[]>('/rooms/types');
+      return response.data;
+    },
+  });
+};
 
 // 1. Lấy sơ đồ phòng (GET /api/rooms/rack -> Dapper -> sp_GetRoomRack)
 export const useRoomRackQuery = (
@@ -66,6 +78,7 @@ export const useCreateRoomMutation = () => {
 
 // 3. Tạo hạng phòng mới (POST /api/rooms/types)
 export const useCreateRoomTypeMutation = () => {
+  const queryClient = useQueryClient();
   const dispatch = useAppDispatch();
 
   return useMutation({
@@ -74,6 +87,7 @@ export const useCreateRoomTypeMutation = () => {
       return response.data;
     },
     onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ROOM_TYPES_KEY });
       dispatch(
         addCustomRoomType({
           id: data.id,
@@ -161,6 +175,7 @@ export const useCreateBookingCheckInMutation = () => {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
       dispatch(
         pushToast({
           variant: 'success',
@@ -199,6 +214,7 @@ export const useCheckOutMutation = () => {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
       dispatch(
         pushToast({
           variant: 'success',
@@ -212,6 +228,171 @@ export const useCheckOutMutation = () => {
         pushToast({
           variant: 'error',
           title: 'Trả phòng (Check-out) thất bại',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+// 7. Bật / Tắt bảo trì phòng (PUT /api/rooms/{id}/maintenance)
+export const useToggleMaintenanceMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async ({
+      roomId,
+      enableMaintenance,
+    }: {
+      roomId: string;
+      roomNumber: string;
+      enableMaintenance: boolean;
+    }) => {
+      await axiosClient.put(`/rooms/${roomId}/maintenance`, { enableMaintenance });
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      dispatch(
+        pushToast({
+          variant: 'info',
+          title: variables.enableMaintenance
+            ? `Đã đưa P.${variables.roomNumber} vào bảo trì`
+            : `Phòng P.${variables.roomNumber} đã mở lại`,
+          description: variables.enableMaintenance
+            ? 'Phòng đã tạm khóa đón khách và đặt phòng trực tuyến.'
+            : 'Phòng đã chuyển sang trạng thái Sẵn sàng.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Cập nhật trạng thái bảo trì thất bại',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+// 8. Cập nhật thông tin phòng (PUT /api/rooms/{id})
+export const useUpdateRoomMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async ({
+      roomId,
+      roomTypeId,
+      floor,
+      basePricePerNight,
+    }: {
+      roomId: string;
+      roomNumber: string;
+      roomTypeId: string;
+      floor: number;
+      basePricePerNight: number;
+    }) => {
+      await axiosClient.put(`/rooms/${roomId}`, {
+        roomTypeId,
+        floor,
+        basePricePerNight,
+      });
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      dispatch(
+        pushToast({
+          variant: 'success',
+          title: `Đã cập nhật P.${variables.roomNumber}`,
+          description: 'Thông tin tầng, hạng phòng và giá niêm yết đã được lưu.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Cập nhật phòng thất bại',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+// 9. Xóa mềm phòng (DELETE /api/rooms/{id})
+export const useDeleteRoomMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async ({ roomId }: { roomId: string; roomNumber: string }) => {
+      await axiosClient.delete(`/rooms/${roomId}`);
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      dispatch(
+        pushToast({
+          variant: 'info',
+          title: `Đã xóa phòng P.${variables.roomNumber}`,
+          description: 'Phòng đã được gỡ khỏi sơ đồ hoạt động.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Không thể xóa phòng',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+// 10. Cập nhật hạng phòng (PUT /api/rooms/types/{id})
+export const useUpdateRoomTypeMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async ({
+      roomTypeId,
+      name,
+      maxOccupancy,
+      defaultPricePerNight,
+    }: {
+      roomTypeId: string;
+      name: string;
+      maxOccupancy: number;
+      defaultPricePerNight: number;
+    }) => {
+      await axiosClient.put(`/rooms/types/${roomTypeId}`, {
+        name,
+        maxOccupancy,
+        defaultPricePerNight,
+      });
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ROOM_TYPES_KEY });
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      dispatch(
+        pushToast({
+          variant: 'success',
+          title: `Đã cập nhật hạng ${variables.name}`,
+          description: 'Biểu giá và sức chứa mới đã được lưu.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Cập nhật hạng phòng thất bại',
           description: err.message,
         })
       );

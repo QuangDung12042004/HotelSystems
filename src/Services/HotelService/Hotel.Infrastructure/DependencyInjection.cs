@@ -1,12 +1,14 @@
-﻿using Hotel.Domain.Interfaces;
-using Hotel.Application.Common.Interfaces;
-using Hotel.Infrastructure.Persistence.DapperQueries;
+﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Domain.Interfaces;
+using Hotel.Infrastructure.Authentication;
+using Hotel.Infrastructure.BackgroundJobs;
+using Hotel.Infrastructure.Messaging;
 using Hotel.Infrastructure.Persistence;
+using Hotel.Infrastructure.Persistence.DapperQueries;
 using Hotel.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Hotel.Infrastructure.Authentication;
 
 namespace Hotel.Infrastructure;
 
@@ -30,6 +32,10 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 
         services.AddScoped<IRoomReadRepository, RoomReadRepository>();
+        services.AddScoped<IBookingReadRepository, BookingReadRepository>();
+        services.AddScoped<IReportReadRepository, ReportReadRepository>();
+        services.AddHostedService<PosRoomChargeConsumer>();
+        services.AddHostedService<NoShowCancellationWorker>();
 
         return services;
     }

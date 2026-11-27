@@ -55,12 +55,61 @@ export const CheckOutModal: React.FC = () => {
   if (!room || !room.currentBookingId) return null;
 
   const extraCharges = Number(watch('additionalPosCharges')) || 0;
+  const existingPosCharges = room.currentPosCharges ?? 0;
   const nights = calculateNights(room.checkInDate, room.checkOutDate);
   const roomSubtotal = nights * room.basePricePerNight;
-  const grandTotal = roomSubtotal + Math.max(0, extraCharges);
+  const grandTotal = roomSubtotal + existingPosCharges + Math.max(0, extraCharges);
 
   const handleClose = () => {
     dispatch(closeCheckOutModal());
+  };
+
+  const handlePrintInvoice = () => {
+    const win = window.open('', '_blank', 'width=480,height=720');
+    if (!win) return;
+
+    const escapeHtml = (val: string) =>
+      val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const safeGuest = escapeHtml(room.currentGuestName || 'Khách lưu trú');
+    const safeBooking = escapeHtml(room.currentBookingCode || '');
+    const safeRoom = escapeHtml(`P.${room.roomNumber} (${room.roomTypeCode})`);
+
+    win.document.write(`<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Hóa đơn ${safeBooking || safeRoom} - ASA Grand</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 24px; color: #111827; max-width: 420px; margin: 0 auto; }
+    h1 { font-size: 18px; margin: 0 0 4px; text-align: center; letter-spacing: 1px; }
+    .sub { text-align: center; font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+    hr { border: none; border-top: 1px dashed #d1d5db; margin: 12px 0; }
+    .row { display: flex; justify-content: space-between; font-size: 13px; margin: 6px 0; }
+    .total { font-size: 16px; font-weight: bold; margin-top: 10px; }
+    .foot { text-align: center; font-size: 11px; color: #6b7280; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h1>ASA GRAND HOTEL</h1>
+  <div class="sub">PHIẾU THANH TOÁN LƯU TRÚ &amp; DỊCH VỤ</div>
+  <hr />
+  <div class="row"><span>Mã booking:</span><strong>${safeBooking}</strong></div>
+  <div class="row"><span>Phòng:</span><strong>${safeRoom}</strong></div>
+  <div class="row"><span>Khách hàng:</span><strong>${safeGuest}</strong></div>
+  <div class="row"><span>Lưu trú:</span><span>${formatDateVi(room.checkInDate)} → ${formatDateVi(room.checkOutDate)} (${nights} đêm)</span></div>
+  <hr />
+  <div class="row"><span>Tiền phòng (${nights} đêm):</span><span>${formatVnd(roomSubtotal)}</span></div>
+  <div class="row"><span>Phí POS nhà hàng đã treo:</span><span>${formatVnd(existingPosCharges)}</span></div>
+  <div class="row"><span>Phụ thu tại quầy / Minibar:</span><span>${formatVnd(Math.max(0, extraCharges))}</span></div>
+  <hr />
+  <div class="row total"><span>TỔNG CỘNG:</span><span>${formatVnd(grandTotal)}</span></div>
+  <div class="foot">Cảm ơn Quý khách đã lưu trú tại ASA Grand Hotel!</div>
+</body>
+</html>`);
+    win.document.close();
+    win.focus();
+    win.print();
   };
 
   const addPreset = (delta: number) => {
@@ -147,13 +196,23 @@ export const CheckOutModal: React.FC = () => {
                 {formatVnd(roomSubtotal)}
               </span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Phí POS nhà hàng đã treo</span>
+              <span
+                className={`font-mono font-bold tabular-nums ${
+                  existingPosCharges > 0 ? 'text-amber-700' : 'text-slate-400'
+                }`}
+              >
+                {formatVnd(existingPosCharges)}
+              </span>
+            </div>
           </div>
 
           {/* POS Additional Charges */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Phụ thu POS / Minibar / Dịch vụ (VNĐ)
+                Phụ thu thêm tại quầy / Minibar (VNĐ)
               </label>
               {extraCharges > 0 && (
                 <button
@@ -207,26 +266,37 @@ export const CheckOutModal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-ivory-200">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-ivory-200">
             <button
               type="button"
-              onClick={handleClose}
-              className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-ivory-100 transition"
+              onClick={handlePrintInvoice}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-50 hover:bg-ivory-100 text-obsidian-900 text-xs font-semibold transition"
             >
-              Hủy
+              <ReceiptIcon size={14} className="text-champagne-600" />
+              In hóa đơn
             </button>
-            <button
-              type="submit"
-              disabled={checkOutMutation.isPending}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition flex items-center gap-2 disabled:opacity-60"
-            >
-              {checkOutMutation.isPending ? (
-                <SpinnerIcon size={15} />
-              ) : (
-                <LogOutIcon size={15} />
-              )}
-              {checkOutMutation.isPending ? 'Đang trả phòng...' : 'Xác nhận Check-out'}
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-ivory-100 transition"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={checkOutMutation.isPending}
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition flex items-center gap-2 disabled:opacity-60"
+              >
+                {checkOutMutation.isPending ? (
+                  <SpinnerIcon size={15} />
+                ) : (
+                  <LogOutIcon size={15} />
+                )}
+                {checkOutMutation.isPending ? 'Đang trả phòng...' : 'Xác nhận Check-out'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -1,7 +1,9 @@
 using Hotel.API.Middlewares;
 using Hotel.Application;
 using Hotel.Infrastructure;
+using Hotel.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
@@ -61,23 +63,22 @@ builder.Services.AddSwaggerGen(c =>
                         Id = "Bearer"
                     }
                 },
-               Array.Empty<string>()
+                Array.Empty<string>()
             }
         });
 });
-//builder.Services.AddCors(options =>
-//{
-//    options.AddPolicy("AllowReactClient", policy =>
-//    {
-//        policy.WithOrigins("http://localhost:5173")
-//              .AllowAnyHeader()
-//              .AllowAnyMethod()
-//              .AllowCredentials();
-//    });
-//});
 
 var app = builder.Build();
 await Hotel.Infrastructure.Persistence.DbInitializer.SeedAsync(app.Services);
+
+var forwardedHeadersOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedHeadersOptions.KnownNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
+
 app.UseMiddleware<AsaExceptionMiddleware>();
 
 // Configure the HTTP request pipeline.
@@ -87,11 +88,19 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
-app.UseCors("AllowReactClient");
-
+// Không bật UseCors ở đây vì ApiGateway (Port 5000) đã quản lý CORS tập trung
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health", async (HotelDbContext db, CancellationToken cancellationToken) =>
+{
+    bool canConnect = await db.Database.CanConnectAsync(cancellationToken);
+    return canConnect
+        ? Results.Ok(new { service = "ASA_PMS.Hotel.API", status = "Healthy", database = "Connected" })
+        : Results.Json(
+            new { service = "ASA_PMS.Hotel.API", status = "Unhealthy", database = "Disconnected" },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapControllers();
 

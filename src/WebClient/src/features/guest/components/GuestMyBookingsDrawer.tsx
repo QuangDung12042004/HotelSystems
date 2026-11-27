@@ -1,34 +1,101 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../store';
 import {
   closeMyBookingsDrawer,
   removeGuestBookingReceipt,
 } from '../../../store/guestSlice';
+import {
+  lookupPublicBooking,
+  PublicBookingLookupResult,
+} from '../api/guestQueries';
 import { formatDateVi, formatVnd } from '../../../utils/format';
 import {
   BookmarkIcon,
   CalendarIcon,
   CheckCircleIcon,
   CloseIcon,
+  SearchIcon,
   TrashIcon,
 } from '../../../components/Icons';
+
+const STATUS_BADGE_MAP: Record<number, { label: string; badgeClass: string }> = {
+  1: {
+    label: 'Chờ xác nhận',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  2: {
+    label: 'Đã xác nhận',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  3: {
+    label: 'Đang lưu trú',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+  4: {
+    label: 'Đã trả phòng',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  5: {
+    label: 'Đã hủy',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+};
 
 export const GuestMyBookingsDrawer: React.FC = () => {
   const dispatch = useAppDispatch();
   const { isMyBookingsOpen, myBookings } = useAppSelector((state) => state.guest);
 
+  const [activeTab, setActiveTab] = useState<'saved' | 'lookup'>('saved');
+  const [lookupCode, setLookupCode] = useState('');
+  const [lookupPhone, setLookupPhone] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupResult, setLookupResult] = useState<PublicBookingLookupResult | null>(null);
+
   if (!isMyBookingsOpen) return null;
+
+  const handleLookupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLookupError(null);
+    setLookupResult(null);
+
+    if (!lookupCode.trim() || !lookupPhone.trim()) {
+      setLookupError('Vui lòng nhập đầy đủ mã đặt phòng và số điện thoại đã đăng ký.');
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const result = await lookupPublicBooking(lookupCode, lookupPhone);
+      setLookupResult(result);
+    } catch (err) {
+      setLookupError(
+        err instanceof Error
+          ? err.message
+          : 'Không tìm thấy đơn đặt phòng phù hợp.'
+      );
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const statusMeta = lookupResult
+    ? STATUS_BADGE_MAP[lookupResult.status] ?? {
+        label: lookupResult.statusName,
+        badgeClass: 'bg-ivory-100 text-obsidian-900 border-ivory-300',
+      }
+    : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-obsidian-950/55 backdrop-blur-sm flex justify-end"
+      className="fixed inset-0 z-50 bg-forest-950/60 backdrop-blur-sm flex justify-end"
       onClick={() => dispatch(closeMyBookingsDrawer())}
     >
       <div
         className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-slide-in-right"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-5 bg-obsidian-950 text-white flex items-center justify-between">
+        <div className="px-6 py-5 bg-forest-950 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-champagne-500/20 text-champagne-400 flex items-center justify-center">
               <BookmarkIcon size={18} />
@@ -36,7 +103,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
             <div>
               <h2 className="text-base font-bold">Đơn đặt phòng của tôi</h2>
               <p className="text-xs text-slate-400">
-                {myBookings.length} phiếu xác nhận đã lưu trên trình duyệt này
+                Xem phiếu đã lưu hoặc tra cứu trực tuyến theo mã đơn
               </p>
             </div>
           </div>
@@ -50,75 +117,214 @@ export const GuestMyBookingsDrawer: React.FC = () => {
           </button>
         </div>
 
+        {/* Drawer Tabs */}
+        <div className="px-5 pt-4 pb-2 border-b border-ivory-200 flex gap-2 bg-ivory-50/50">
+          <button
+            type="button"
+            onClick={() => setActiveTab('saved')}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition ${
+              activeTab === 'saved'
+                ? 'bg-obsidian-900 text-white shadow-soft'
+                : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
+            }`}
+          >
+            Đã lưu trên máy ({myBookings.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('lookup')}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition ${
+              activeTab === 'lookup'
+                ? 'bg-obsidian-900 text-white shadow-soft'
+                : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
+            }`}
+          >
+            <SearchIcon size={13} />
+            Tra cứu trực tuyến
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {myBookings.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-ivory-300 bg-ivory-50 p-10 text-center space-y-2.5 my-8">
-              <BookmarkIcon size={26} className="mx-auto text-slate-300" />
-              <p className="text-sm font-bold text-obsidian-900">
-                Bạn chưa có đơn đặt phòng nào
-              </p>
-              <p className="text-xs text-slate-500">
-                Khi bạn đặt phòng trên website ASA Grand, phiếu xác nhận sẽ tự động lưu tại đây để tiện đối chiếu khi nhận phòng.
-              </p>
-            </div>
+          {activeTab === 'saved' ? (
+            myBookings.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-ivory-300 bg-ivory-50 p-10 text-center space-y-2.5 my-8">
+                <BookmarkIcon size={26} className="mx-auto text-slate-300" />
+                <p className="text-sm font-bold text-obsidian-900">
+                  Bạn chưa có đơn đặt phòng nào
+                </p>
+                <p className="text-xs text-slate-500">
+                  Khi bạn đặt phòng trên website ASA Grand, phiếu xác nhận sẽ tự động lưu tại đây để tiện đối chiếu khi nhận phòng.
+                </p>
+              </div>
+            ) : (
+              myBookings.map((item) => (
+                <div
+                  key={item.bookingId}
+                  className="rounded-2xl border border-ivory-200 bg-ivory-50/70 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mb-1.5">
+                        <CheckCircleIcon size={12} />
+                        {item.syncedToServer ? 'Đã xác nhận hệ thống' : 'Phiếu lưu tạm'}
+                      </div>
+                      <h3 className="text-sm font-bold text-obsidian-900">
+                        P.{item.roomNumber} — {item.roomTypeName}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => dispatch(removeGuestBookingReceipt(item.bookingId))}
+                      title="Xóa khỏi lịch sử trình duyệt"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                    >
+                      <TrashIcon size={14} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-slate-600">
+                    <div className="flex items-center justify-between">
+                      <span>Khách hàng</span>
+                      <strong className="text-obsidian-900">{item.guestName}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>SĐT</span>
+                      <span className="font-mono text-obsidian-900">{item.guestPhone}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarIcon size={12} /> Lịch lưu trú
+                      </span>
+                      <span className="font-semibold text-obsidian-900 tabular-nums">
+                        {formatDateVi(item.checkInDate)} → {formatDateVi(item.checkOutDate)} (
+                        {item.nights} đêm)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-ivory-200">
+                      <span className="font-semibold text-obsidian-900">Tổng dự kiến</span>
+                      <span className="font-mono font-extrabold text-champagne-600 tabular-nums">
+                        {formatVnd(item.totalAmount)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="font-mono text-[10px] text-slate-400 truncate">
+                    Mã đơn: {item.bookingId}
+                  </div>
+                </div>
+              ))
+            )
           ) : (
-            myBookings.map((item) => (
-              <div
-                key={item.bookingId}
+            <div className="space-y-4">
+              <form
+                onSubmit={handleLookupSubmit}
                 className="rounded-2xl border border-ivory-200 bg-ivory-50/70 p-4 space-y-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mb-1.5">
-                      <CheckCircleIcon size={12} />
-                      {item.syncedToServer ? 'Đã xác nhận hệ thống' : 'Phiếu lưu tạm'}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Mã đặt phòng hoặc Booking ID
+                  </label>
+                  <input
+                    type="text"
+                    value={lookupCode}
+                    onChange={(e) => setLookupCode(e.target.value)}
+                    placeholder="VD: BK20261127... hoặc UUID"
+                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Số điện thoại đã đặt
+                  </label>
+                  <input
+                    type="tel"
+                    value={lookupPhone}
+                    onChange={(e) => setLookupPhone(e.target.value)}
+                    placeholder="VD: 0901234567"
+                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSearching}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white text-xs font-bold transition"
+                >
+                  <SearchIcon size={14} />
+                  {isSearching ? 'Đang tra cứu hệ thống...' : 'Tra cứu đơn đặt phòng'}
+                </button>
+              </form>
+
+              {lookupError && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 font-medium">
+                  {lookupError}
+                </div>
+              )}
+
+              {lookupResult && statusMeta && (
+                <div className="rounded-2xl border border-ivory-200 bg-white shadow-soft p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full mb-1.5 ${statusMeta.badgeClass}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                      <h3 className="text-sm font-bold text-obsidian-900">
+                        P.{lookupResult.roomNumber} — {lookupResult.roomTypeName}
+                      </h3>
                     </div>
-                    <h3 className="text-sm font-bold text-obsidian-900">
-                      P.{item.roomNumber} — {item.roomTypeName}
-                    </h3>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => dispatch(removeGuestBookingReceipt(item.bookingId))}
-                    title="Xóa khỏi lịch sử trình duyệt"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                  >
-                    <TrashIcon size={14} />
-                  </button>
-                </div>
-
-                <div className="space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-center justify-between">
-                    <span>Khách hàng</span>
-                    <strong className="text-obsidian-900">{item.guestName}</strong>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>SĐT</span>
-                    <span className="font-mono text-obsidian-900">{item.guestPhone}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarIcon size={12} /> Lịch lưu trú
-                    </span>
-                    <span className="font-semibold text-obsidian-900 tabular-nums">
-                      {formatDateVi(item.checkInDate)} → {formatDateVi(item.checkOutDate)} (
-                      {item.nights} đêm)
+                    <span className="font-mono text-[11px] font-bold text-champagne-700 bg-champagne-50 border border-champagne-200 px-2 py-1 rounded-lg">
+                      {lookupResult.bookingCode}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-ivory-200">
-                    <span className="font-semibold text-obsidian-900">Tổng dự kiến</span>
-                    <span className="font-mono font-extrabold text-champagne-600 tabular-nums">
-                      {formatVnd(item.totalAmount)}
-                    </span>
+
+                  <div className="space-y-1.5 text-xs text-slate-600">
+                    <div className="flex items-center justify-between">
+                      <span>Khách hàng</span>
+                      <strong className="text-obsidian-900">{lookupResult.guestName}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>SĐT đăng ký</span>
+                      <span className="font-mono text-obsidian-900">{lookupResult.maskedPhone}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Nhận → Trả phòng</span>
+                      <span className="font-semibold text-obsidian-900 tabular-nums">
+                        {formatDateVi(lookupResult.checkInDate)} → {formatDateVi(lookupResult.checkOutDate)}
+                      </span>
+                    </div>
+                    {lookupResult.posCharges > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span>Dịch vụ nhà hàng (POS)</span>
+                        <span className="font-mono font-semibold text-obsidian-900 tabular-nums">
+                          {formatVnd(lookupResult.posCharges)}
+                        </span>
+                      </div>
+                    )}
+                    {lookupResult.holdExtensionMinutes > 0 && (
+                      <div className="flex items-center justify-between text-amber-700">
+                        <span>Gia hạn giữ phòng</span>
+                        <span className="font-semibold">+{lookupResult.holdExtensionMinutes} phút</span>
+                      </div>
+                    )}
+                    {lookupResult.holdNote && (
+                      <div className="rounded-xl bg-amber-50/70 border border-amber-200/70 px-3 py-2 text-[11px] text-amber-800">
+                        Ghi chú lễ tân: {lookupResult.holdNote}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between pt-2 border-t border-ivory-200">
+                      <span className="font-semibold text-obsidian-900">Tổng thanh toán</span>
+                      <span className="font-mono font-extrabold text-champagne-600 tabular-nums">
+                        {formatVnd(lookupResult.totalAmount)}
+                      </span>
+                    </div>
                   </div>
                 </div>
-
-                <div className="font-mono text-[10px] text-slate-400 truncate">
-                  Mã đơn: {item.bookingId}
-                </div>
-              </div>
-            ))
+              )}
+            </div>
           )}
         </div>
       </div>

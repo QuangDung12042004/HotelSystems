@@ -27,7 +27,7 @@ export const GuestRoomPreviewModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-obsidian-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={() => dispatch(closeGuestRoomPreview())}
     >
       <div
@@ -35,19 +35,19 @@ export const GuestRoomPreviewModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Photo Hero */}
-        <div className="relative h-64 sm:h-72 bg-obsidian-900">
+        <div className="relative h-64 sm:h-72 bg-forest-950">
           <img
             src={visual.image}
             alt={room.roomTypeName}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-obsidian-950/85 via-transparent to-obsidian-950/25" />
+          <div className="absolute inset-0 bg-gradient-to-t from-forest-950/90 via-transparent to-forest-950/30" />
 
           <button
             type="button"
             onClick={() => dispatch(closeGuestRoomPreview())}
             aria-label="Đóng"
-            className="absolute top-4 right-4 p-2 rounded-xl bg-obsidian-950/60 text-white hover:bg-obsidian-950 transition"
+            className="absolute top-4 right-4 p-2 rounded-xl bg-forest-950/65 text-white hover:bg-forest-950 transition"
           >
             <CloseIcon size={18} />
           </button>

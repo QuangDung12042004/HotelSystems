@@ -19,7 +19,7 @@ public class CreateBookingCommandValidator : AbstractValidator<CreateBookingComm
             .WithMessage("Số điện thoại không đúng định dạng Việt Nam (VD: 0909123456).");
 
         RuleFor(x => x.CheckInDate)
-            .Must(date => date.Date >= DateTime.UtcNow.Date)
+            .Must(date => date.Date >= DateTime.UtcNow.AddHours(7).Date)
             .WithMessage("Ngày nhận phòng không được nhỏ hơn ngày hiện tại.");
 
         RuleFor(x => x.CheckOutDate)

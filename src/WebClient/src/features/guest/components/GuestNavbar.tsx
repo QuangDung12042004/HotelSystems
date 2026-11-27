@@ -29,6 +29,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
 
   const navLinks = [
     { href: '#rooms', label: 'Phòng & Suite' },
+    { href: '#dining', label: 'Ẩm thực' },
     { href: '#amenities', label: 'Tiện ích 5★' },
     { href: '#reviews', label: 'Đánh giá' },
     { href: '#contact', label: 'Liên hệ' },
@@ -38,14 +39,14 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
     <header
       className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 ${
         scrolled
-          ? 'bg-white/92 backdrop-blur-md border-b border-ivory-200 shadow-soft text-obsidian-900'
-          : 'bg-gradient-to-b from-obsidian-950/80 via-obsidian-950/35 to-transparent text-white'
+          ? 'bg-ivory-50/95 backdrop-blur-md border-b border-champagne-400/25 shadow-soft text-obsidian-900'
+          : 'bg-gradient-to-b from-forest-950/85 via-forest-950/40 to-transparent text-white'
       }`}
     >
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-[76px] flex items-center justify-between gap-4">
         {/* Brand Monogram */}
         <a href="#top" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-champagne-400 to-champagne-600 text-obsidian-950 flex items-center justify-center shadow-gold-glow transition group-hover:scale-105">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-champagne-400 to-champagne-600 text-forest-950 flex items-center justify-center shadow-gold-glow transition group-hover:scale-105">
             <HotelIcon size={20} strokeWidth={2} />
           </div>
           <div>
@@ -57,7 +58,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
                 scrolled ? 'text-champagne-600' : 'text-champagne-300'
               }`}
             >
-              Resort & Suites
+              Forest Sanctuary
             </div>
           </div>
         </a>
@@ -68,7 +69,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
             <a
               key={link.href}
               href={link.href}
-              className={`text-sm font-semibold transition-colors ${
+              className={`relative py-1 text-sm font-semibold transition-colors after:content-[''] after:absolute after:left-1/2 after:-translate-x-1/2 after:bottom-0 after:h-[1.5px] after:w-0 hover:after:w-full after:bg-champagne-400 after:transition-all after:duration-300 ${
                 scrolled
                   ? 'text-slate-600 hover:text-obsidian-900'
                   : 'text-white/85 hover:text-champagne-300'

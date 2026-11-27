@@ -1,7 +1,6 @@
 ﻿using Hotel.Application.Features.Auth.Commands;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hotel.API.Controllers
@@ -16,13 +15,13 @@ namespace Hotel.API.Controllers
             _send = send;
         }
 
-        [AllowAnonymous]
+        [Authorize(Roles = "Admin,Manager")]
         [HttpPost("register")]
         public async Task<IActionResult> Register(
             [FromBody] RegisterUserCommand command,
             CancellationToken cancellationToken)
         {
-            Guid userId  = await _send.Send(command, cancellationToken);
+            Guid userId = await _send.Send(command, cancellationToken);
             return StatusCode(StatusCodes.Status201Created, new { UserId = userId });
         }
         [AllowAnonymous]

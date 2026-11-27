@@ -11,6 +11,7 @@ export interface PublicRoomItem {
   roomTypeCode: string;
   roomTypeName: string;
   maxOccupancy: number;
+  isAvailableForDates?: boolean;
   isDemoFallback?: boolean;
 }
 
@@ -50,36 +51,36 @@ export const getRoomVisualProfile = (
 
   if (code.includes('SUT') || code.includes('VIP') || name.includes('suite') || name.includes('vip')) {
     return {
-      image: '/images/room-suite.jpg',
+      image: '/images/forest-suite.jpg',
       areaSqm: 78,
-      bedConfig: '1 Giường Super King + Phòng khách riêng',
-      viewLabel: 'Toàn cảnh vịnh biển 180°',
+      bedConfig: '1 Giường Super King + Phòng khách gỗ tếch',
+      viewLabel: 'Toàn cảnh thung lũng rừng mây 180°',
       description:
-        'Không gian thượng lưu với phòng khách tách biệt, bồn tắm đá nguyên khối hướng biển, dịch vụ quản gia riêng 24/7 và đặc quyền Executive Lounge.',
+        'Biệt thự ẩn mình giữa tầng mây rừng nguyên sinh với hồ ngâm đá tự nhiên hướng thung lũng, hiên gỗ ngắm sương sớm và quản gia riêng 24/7.',
       amenities: [
-        'Bữa sáng Buffet & Lounge',
-        'Bồn tắm đá hướng biển',
-        'Đưa đón sân bay riêng',
+        'Bữa sáng Buffet & Forest Lounge',
+        'Hồ ngâm đá tự nhiên giữa tán rừng',
+        'Đưa đón xe sang xuyên rừng',
         'Wi-Fi tốc độ cao',
-        'Minibar chào mừng miễn phí',
-        'Ban công rộng ngắm hoàng hôn',
+        'Minibar thảo mộc chào mừng',
+        'Ban công đón nắng xuyên tán lá',
       ],
     };
   }
 
   return {
-    image: '/images/room-deluxe.jpg',
+    image: '/images/forest-deluxe.jpg',
     areaSqm: 42,
     bedConfig: '1 Giường King hoặc 2 Giường Đơn',
-    viewLabel: 'Hướng biển & Bãi cát trắng',
+    viewLabel: 'Hướng tán rừng thông & sương sớm',
     description:
-      'Thiết kế đương đại giao hòa cùng ánh sáng tự nhiên, nội thất gỗ sồi ấm áp, ban công riêng đón gió biển và không gian nghỉ dưỡng yên tĩnh tuyệt đối.',
+      'Vách kính tràn viền mở ra khu rừng ngọc lục bảo, nội thất gỗ tếch ấm áp hòa cùng tiếng chim rừng và hương tinh dầu thông dịu nhẹ.',
     amenities: [
       'Bữa sáng Buffet quốc tế',
-      'Ban công hướng biển',
-      'Hồ bơi vô cực miễn phí',
+      'Ban công ngắm tán rừng nguyên sinh',
+      'Hồ bơi vô cực giữa ngọn cây',
       'Wi-Fi tốc độ cao',
-      'Máy pha cà phê Espresso',
+      'Trà thảo mộc & Espresso',
       'Smart TV 55 inch',
     ],
   };
@@ -125,5 +126,81 @@ export const FALLBACK_PUBLIC_ROOMS: PublicRoomItem[] = [
     roomTypeName: 'President VIP Suite',
     maxOccupancy: 4,
     isDemoFallback: true,
+  },
+];
+
+export interface PublicMenuItem {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  description?: string | null;
+  price: number;
+}
+
+export const FALLBACK_PUBLIC_MENU: PublicMenuItem[] = [
+  {
+    id: 'demo-menu-1',
+    code: 'KV-01',
+    name: 'Gỏi Cuốn Tôm Thịt Hữu Cơ',
+    category: 'Khai vị',
+    description: 'Tôm sú tươi cuốn cùng rau mầm Đà Lạt và nước chấm đậu phộng rang thủ công.',
+    price: 95000,
+  },
+  {
+    id: 'demo-menu-2',
+    code: 'KV-02',
+    name: 'Súp Bào Ngư Hải Sâm',
+    category: 'Khai vị',
+    description: 'Nước dùng gà hầm 12 giờ thanh ngọt cùng bào ngư non và nấm đông cô.',
+    price: 185000,
+  },
+  {
+    id: 'demo-menu-3',
+    code: 'PHO-01',
+    name: 'Phở Bò Đặc Biệt',
+    category: 'Món chính',
+    description: 'Nước dùng xương ống ninh 24 giờ, thịt bò thăn mềm và thảo mộc truyền thống.',
+    price: 85000,
+  },
+  {
+    id: 'demo-menu-4',
+    code: 'COM-01',
+    name: 'Cơm Chiên Hải Sản',
+    category: 'Món chính',
+    description: 'Cơm hạt tơi vàng ươm đảo chảo lửa lớn cùng tôm sú, mực ống và trứng cá chuồn.',
+    price: 120000,
+  },
+  {
+    id: 'demo-menu-5',
+    code: 'HS-01',
+    name: 'Tôm Hùm Nướng Bơ Tỏi Mỹ Khê',
+    category: 'Hải sản',
+    description: 'Tôm hùm bông đánh bắt trong ngày nướng bơ Pháp, tỏi phi vàng và tiêu xanh Phú Quốc.',
+    price: 680000,
+  },
+  {
+    id: 'demo-menu-6',
+    code: 'HS-02',
+    name: 'Cá Hồi Na Uy Áp Chảo Sốt Chanh Dây',
+    category: 'Hải sản',
+    description: 'Phi lê cá hồi áp chảo da giòn ăn kèm măng tây nướng và sốt chanh dây sánh mịn.',
+    price: 320000,
+  },
+  {
+    id: 'demo-menu-7',
+    code: 'DRK-03',
+    name: 'Cocktail ASA Sunset Signature',
+    category: 'Đồ uống',
+    description: 'Rượu Rum ủ gỗ sồi hòa quyện chanh dây, xoài chín và hương thảo tươi.',
+    price: 165000,
+  },
+  {
+    id: 'demo-menu-8',
+    code: 'TM-01',
+    name: 'Bánh Mousse Xoài Cát Hòa Lộc',
+    category: 'Tráng miệng',
+    description: 'Lớp mousse mịn tan làm từ xoài chín mọng kết hợp cốt bánh hạnh nhân.',
+    price: 90000,
   },
 ];

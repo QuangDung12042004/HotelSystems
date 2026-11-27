@@ -9,7 +9,7 @@ import { AppShell } from './components/AppShell';
 import { AuthScreen } from './features/auth/AuthScreen';
 import { GuestPortal } from './features/guest/GuestPortal';
 import { RegisterStaffModal } from './features/auth/RegisterStaffModal';
-import { useRoomRackQuery } from './features/rooms/api/roomQueries';
+import { useRoomRackQuery, useRoomTypesQuery } from './features/rooms/api/roomQueries';
 import {
   RoomRackItem,
   RoomStatus,
@@ -21,6 +21,10 @@ import { RoomCard } from './features/rooms/components/RoomCard';
 import { RoomTable } from './features/rooms/components/RoomTable';
 import { RoomDetailDrawer } from './features/rooms/components/RoomDetailDrawer';
 import { RoomTypesView } from './features/rooms/components/RoomTypesView';
+import { BookingsWorkspaceView } from './features/bookings/BookingsWorkspaceView';
+import { PosWorkspaceView } from './features/pos/PosWorkspaceView';
+import { StaffWorkspaceView } from './features/staff/StaffWorkspaceView';
+import { ReportsWorkspaceView } from './features/reports/ReportsWorkspaceView';
 import { CreateRoomModal } from './features/rooms/components/CreateRoomModal';
 import { CreateRoomTypeModal } from './features/rooms/components/CreateRoomTypeModal';
 import { CheckInModal } from './features/rooms/components/CheckInModal';
@@ -84,6 +88,7 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
 
   // Query 1: Toàn bộ phòng không lọc -> phục vụ KPI tổng quan, danh sách tầng & hạng phòng
   const allRoomsQuery = useRoomRackQuery(null, null);
+  const roomTypesQuery = useRoomTypesQuery();
 
   // Query 2: Danh sách phòng theo bộ lọc máy chủ (floor & status qua Dapper sp_GetRoomRack)
   const filteredServerQuery = useRoomRackQuery(
@@ -98,9 +103,12 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
   const allRooms = useMemo(() => allRoomsQuery.data ?? [], [allRoomsQuery.data]);
   const serverRooms = useMemo(() => activeQuery.data ?? [], [activeQuery.data]);
 
-  // Tự động tổng hợp danh sách Hạng phòng từ dữ liệu DB + các Hạng phòng vừa tạo mới
+  // Tổng hợp danh sách Hạng phòng từ GET /api/rooms/types + bổ sung từ phòng & hạng vừa tạo
   const roomTypes = useMemo<RoomTypeOption[]>(() => {
     const map = new Map<string, RoomTypeOption>();
+    for (const rt of roomTypesQuery.data ?? []) {
+      map.set(rt.id, rt);
+    }
     for (const room of allRooms) {
       if (!map.has(room.roomTypeId)) {
         map.set(room.roomTypeId, {
@@ -118,7 +126,7 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
       }
     }
     return Array.from(map.values());
-  }, [allRooms, customRoomTypes]);
+  }, [roomTypesQuery.data, allRooms, customRoomTypes]);
 
   // Khám phá danh sách tầng thực tế từ DB
   const availableFloors = useMemo(() => {
@@ -202,6 +210,14 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
     >
       {activeSection === 'room-types' ? (
         <RoomTypesView roomTypes={roomTypes} allRooms={allRooms} />
+      ) : activeSection === 'bookings' ? (
+        <BookingsWorkspaceView />
+      ) : activeSection === 'pos' ? (
+        <PosWorkspaceView allRooms={allRooms} />
+      ) : activeSection === 'staff' ? (
+        <StaffWorkspaceView />
+      ) : activeSection === 'reports' ? (
+        <ReportsWorkspaceView />
       ) : (
         <div className="animate-fade-up">
           {/* Interactive Status KPI Strip */}
@@ -350,7 +366,7 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
       <CreateRoomTypeModal />
       <CheckInModal />
       <CheckOutModal />
-      <RoomDetailDrawer />
+      <RoomDetailDrawer roomTypes={roomTypes} />
       <RegisterStaffModal />
     </AppShell>
   );

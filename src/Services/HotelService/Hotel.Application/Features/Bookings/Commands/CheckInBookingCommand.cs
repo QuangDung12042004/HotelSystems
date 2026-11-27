@@ -1,10 +1,6 @@
-﻿using Hotel.Domain.Interfaces;
+﻿using Hotel.Domain.Exceptions;
+using Hotel.Domain.Interfaces;
 using MediatR;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Hotel.Application.Features.Bookings.Commands
 {
@@ -20,15 +16,15 @@ namespace Hotel.Application.Features.Bookings.Commands
         public async Task Handle(CheckInBookingCommand request, CancellationToken cancellationToken)
         {
             var booking = await _unitOfWork.Bookings.GetByIdAsync(request.BookingId, cancellationToken)
-                ?? throw new Exception($"Booking with id {request.BookingId} not found.");
+                ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
             var room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
-                ?? throw new Exception($"Room with id {booking.RoomId} not found.");
-            // goi ham tu dong kiem tra tinh hop le
+                ?? throw new DomainException($"Không tìm thấy phòng với mã {booking.RoomId}.");
+            // Gọi hàm tự động kiểm tra tính hợp lệ
             booking.CheckInGuest();
             room.Checkin();
             _unitOfWork.Bookings.Update(booking);
             _unitOfWork.Rooms.Update(room);
-            //  luu ca 2 bang trong 1 giao dich nguyen tu atomic
+            // Lưu cả 2 bảng trong 1 giao dịch nguyên tử (atomic)
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
     }
