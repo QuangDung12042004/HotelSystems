@@ -42,12 +42,12 @@
 
 ## Phase 3: End-to-End Verification & Full-Stack Regression Suite
 
-- [~] Task: Extend Live E2E API test suite for public self-service cancellation
-  - [ ] Add E2E test cases in `Tests/run-e2e-api-tests.mjs` covering:
+- [x] Task: Extend Live E2E API test suite for public self-service cancellation b0b5b2b
+  - [x] Add E2E test cases in `Tests/run-e2e-api-tests.mjs` covering:
     - Creating a public booking, looking it up (`GET /api/bookings/public/lookup`), verifying `checkInDeadlineUtc`
     - Rejecting mismatched phone on `POST /api/bookings/public/cancel` with `404`
     - Cancelling with matching code + phone (`200 OK`, status `Cancelled`)
     - Rejecting duplicate cancellation of an already cancelled booking (`400`)
-  - [ ] Execute full master test suite (`powershell -ExecutionPolicy Bypass -File Tests/run-all-tests.ps1`) and confirm Tier 1, Tier 2, and Tier 3 pass
+  - [x] Execute full master test suite (`powershell -ExecutionPolicy Bypass -File Tests/run-all-tests.ps1`) and confirm Tier 1, Tier 2, and Tier 3 pass
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
