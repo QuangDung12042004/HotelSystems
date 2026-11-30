@@ -254,6 +254,73 @@ public static class HotelApplicationTests
             }
         });
 
+        t.TestAsync("Bookings: CancelPublicBookingCommand cancels Confirmed/Pending bookings with matching code + phone and enforces guards", async () =>
+        {
+            var (provider, sender, uow) = CreateHost();
+            using (provider)
+            {
+                Guid rtId = await sender.Send(new CreateRoomTypeCommand("dlx", "Deluxe Forest", 2, 1800000m));
+                Guid roomId = await sender.Send(new CreateRoomCommand("302", 3, rtId, 1800000m));
+                DateTime checkIn = DateTime.UtcNow.AddHours(7).Date.AddDays(1);
+                DateTime checkOut = checkIn.AddDays(2);
+
+                // 1. Hủy đơn Confirmed với mã chữ thường + số điện thoại chuẩn +84
+                Guid bookingId = await sender.Send(new CreateBookingCommand(roomId, "Lê Quang Huy", "0905123456", checkIn, checkOut));
+                var saved = await uow.Bookings.GetByIdAsync(bookingId);
+                Assert.True(saved is not null);
+
+                // Thiếu thông tin -> DomainException
+                await Assert.ThrowsAsync<DomainException>(
+                    () => sender.Send(new CancelPublicBookingCommand("", "0905123456")),
+                    "mã đặt phòng");
+                await Assert.ThrowsAsync<DomainException>(
+                    () => sender.Send(new CancelPublicBookingCommand(saved!.BookingCode, "   ")),
+                    "số điện thoại");
+
+                // Sai mã hoặc sai số điện thoại -> trả null (để API trả 404 chung)
+                var unknownCode = await sender.Send(new CancelPublicBookingCommand("BK-99999999-XXXX", "0905123456"));
+                Assert.Null(unknownCode);
+                var wrongPhone = await sender.Send(new CancelPublicBookingCommand(saved!.BookingCode, "0909999999"));
+                Assert.Null(wrongPhone);
+
+                // Hủy thành công đơn Confirmed
+                var cancelledDto = await sender.Send(new CancelPublicBookingCommand(saved.BookingCode.ToLowerInvariant(), "+84 905-123-456"));
+                Assert.True(cancelledDto is not null);
+                Assert.Equal(BookingStatus.Cancelled, cancelledDto!.Status);
+                Assert.Equal("302", cancelledDto.RoomNumber);
+                Assert.Equal("******3456", cancelledDto.MaskedPhone);
+                Assert.Equal(BookingStatus.Cancelled, (await uow.Bookings.GetByIdAsync(bookingId))!.Status);
+
+                // Hủy lại đơn đã hủy -> DomainException
+                await Assert.ThrowsAsync<DomainException>(
+                    () => sender.Send(new CancelPublicBookingCommand(saved.BookingCode, "0905123456")),
+                    "đã được hủy");
+
+                // 2. Hủy đơn Pending thành công và giải phóng lịch phòng
+                Guid pendingId = await sender.Send(new CreateBookingCommand(roomId, "Nguyễn Bảo Ngọc", "0911222333", checkIn, checkOut));
+                var pendingBooking = await uow.Bookings.GetByIdAsync(pendingId);
+                typeof(Booking).GetProperty(nameof(Booking.Status))!.SetValue(pendingBooking, BookingStatus.Pending);
+
+                var pendingCancelled = await sender.Send(new CancelPublicBookingCommand(pendingId.ToString(), "0911222333"));
+                Assert.True(pendingCancelled is not null);
+                Assert.Equal(BookingStatus.Cancelled, pendingCancelled!.Status);
+
+                // 3. Chặn hủy đơn đã CheckIn và CheckedOut
+                Guid checkedInId = await sender.Send(new CreateBookingCommand(roomId, "Đặng Gia Bảo", "0988777666", checkIn, checkOut));
+                var checkedInBooking = await uow.Bookings.GetByIdAsync(checkedInId);
+                await sender.Send(new CheckInBookingCommand(checkedInId));
+
+                await Assert.ThrowsAsync<DomainException>(
+                    () => sender.Send(new CancelPublicBookingCommand(checkedInBooking!.BookingCode, "0988777666")),
+                    "nhận phòng");
+
+                await sender.Send(new CheckOutBookingCommand(checkedInId, 0m));
+                await Assert.ThrowsAsync<DomainException>(
+                    () => sender.Send(new CancelPublicBookingCommand(checkedInBooking!.BookingCode, "0988777666")),
+                    "trả phòng");
+            }
+        });
+
         return Task.CompletedTask;
     }
 
