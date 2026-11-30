@@ -13,13 +13,13 @@
   - [x] Implement `CancelPublicBookingCommand` and `CancelPublicBookingCommandHandler` in `Services/HotelService/Hotel.Application/Features/Bookings/Commands/CancelPublicBookingCommand.cs`
   - [x] Re-run `AsaPms.BackendTests` and verify all tests pass (Green phase)
 
-- [~] Task: Expose `POST /api/bookings/public/cancel` and add strict Gateway rate-limiting route
-  - [ ] Write/update contract tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` verifying `BookingsController.CancelPublicBooking` returns `200 OK` with updated `PublicBookingLookupDto` on success and `404 Not Found` on null result
-  - [ ] Add `[AllowAnonymous] [HttpPost("public/cancel")]` endpoint in `Services/HotelService/Hotel.API/Controllers/BookingsController.cs`
-  - [ ] Add dedicated YARP route `bookings-public-cancel-route` matching `/api/bookings/public/cancel` with `RateLimiterPolicy: "strict-auth"` in `ApiGateway/appsettings.json`
-  - [ ] Run backend build & test suite (`dotnet run --project Tests/AsaPms.BackendTests/AsaPms.BackendTests.csproj`) to verify green build
+- [x] Task: Expose `POST /api/bookings/public/cancel` and add strict Gateway rate-limiting route 66abbf7
+  - [x] Write/update contract tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` verifying `BookingsController.CancelPublicBooking` returns `200 OK` with updated `PublicBookingLookupDto` on success and `404 Not Found` on null result
+  - [x] Add `[AllowAnonymous] [HttpPost("public/cancel")]` endpoint in `Services/HotelService/Hotel.API/Controllers/BookingsController.cs`
+  - [x] Add dedicated YARP route `bookings-public-cancel-route` matching `/api/bookings/public/cancel` with `RateLimiterPolicy: "strict-auth"` in `ApiGateway/appsettings.json`
+  - [x] Run backend build & test suite (`dotnet run --project Tests/AsaPms.BackendTests/AsaPms.BackendTests.csproj`) to verify green build
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Frontend Hold Countdown Utility & Self-Service Cancel UX
 
