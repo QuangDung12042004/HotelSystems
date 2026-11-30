@@ -15,7 +15,7 @@
 
 ### Guest Portal
 - **Sanctuary Showcase:** Curated luxury resort presentation featuring hero showcase, room previews, culinary highlights, and sanctuary experiences.
-- **Online Reservation & Lookup:** Validated guest booking modal with reservation hold windows, no-show awareness, and self-service public booking lookup (`GuestMyBookingsDrawer`).
+- **Online Reservation, Hold Countdown & Self-Service Cancellation:** Validated guest booking modal with real-time reservation hold countdowns (`checkInDeadlineUtc`), one-click saved-receipt lookup, and self-service public booking lookup & cancellation for `Pending`/`Confirmed` reservations (`GuestMyBookingsDrawer`, `POST /api/bookings/public/cancel`).
 - **Production Resilience:** Disables mock/fallback data in production mode and surfaces clear maintenance/retry states when backend APIs are unreachable.
 
 ### Hotel Operations (`HotelService`)
