@@ -8,6 +8,8 @@ import {
   calculateNights,
   toDateInputValue,
   getInitials,
+  formatHoldCountdown,
+  canGuestSelfCancel,
 } from '../src/utils/format.ts';
 
 test('formatVnd & formatVndCompact format Vietnamese Dong cleanly', () => {
@@ -38,4 +40,55 @@ test('toDateInputValue & getInitials format dates and Vietnamese names accuratel
   assert.equal(getInitials('Nguyễn Minh Quân'), 'NQ');
   assert.equal(getInitials('Admin'), 'AD');
   assert.equal(getInitials(''), 'NV');
+});
+
+test('formatHoldCountdown classifies active, expiring soon, expired, and invalid deadlines', () => {
+  const now = new Date('2026-11-30T10:00:00.000Z');
+
+  // > 60 minutes remaining -> active
+  const active = formatHoldCountdown('2026-11-30T12:30:00.000Z', now);
+  assert.equal(active.state, 'active');
+  assert.equal(active.remainingMinutes, 150);
+  assert.match(active.label, /2 giờ 30 phút/);
+
+  // <= 60 minutes remaining -> warning
+  const soon = formatHoldCountdown('2026-11-30T10:45:00.000Z', now);
+  assert.equal(soon.state, 'warning');
+  assert.equal(soon.remainingMinutes, 45);
+  assert.match(soon.label, /45 phút/);
+
+  // <= 0 -> expired
+  const expired = formatHoldCountdown('2026-11-30T09:55:00.000Z', now);
+  assert.equal(expired.state, 'expired');
+  assert.equal(expired.remainingMinutes, 0);
+  assert.equal(expired.label, 'Đã quá hạn giữ phòng');
+
+  // Invalid / null
+  const invalid = formatHoldCountdown(null, now);
+  assert.equal(invalid.state, 'unknown');
+  assert.equal(invalid.label, '—');
+
+  const malformed = formatHoldCountdown('not-a-timestamp', now);
+  assert.equal(malformed.state, 'unknown');
+  assert.equal(malformed.label, '—');
+
+  // Exact 60-minute boundary -> warning
+  const boundary = formatHoldCountdown('2026-11-30T11:00:00.000Z', now);
+  assert.equal(boundary.state, 'warning');
+  assert.equal(boundary.remainingMinutes, 60);
+  assert.equal(boundary.label, 'Còn 1 giờ');
+
+  // Multi-day hold -> active
+  const multiDay = formatHoldCountdown('2026-12-02T13:00:00.000Z', now);
+  assert.equal(multiDay.state, 'active');
+  assert.equal(multiDay.label, 'Còn 2 ngày 3 giờ');
+});
+
+test('canGuestSelfCancel allows only Pending (1) and Confirmed (2) bookings', () => {
+  assert.equal(canGuestSelfCancel(1), true);
+  assert.equal(canGuestSelfCancel(2), true);
+  assert.equal(canGuestSelfCancel(3), false);
+  assert.equal(canGuestSelfCancel(4), false);
+  assert.equal(canGuestSelfCancel(5), false);
+  assert.equal(canGuestSelfCancel(0), false);
 });
