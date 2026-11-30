@@ -4,5 +4,5 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
-- [ ] **Track: Self-Service Guest Booking Cancellation & Hold Countdown**
+- [~] **Track: Self-Service Guest Booking Cancellation & Hold Countdown**
   *Link: [./tracks/guest_self_cancel_hold_20261130/index.md](./tracks/guest_self_cancel_hold_20261130/index.md)*
