@@ -230,6 +230,46 @@ public static class FoodOrderAndContractTests
             Assert.True(principal.IsInRole("Cashier"));
         });
 
+        t.Test("Gateway & API Contract: POST /api/bookings/public/cancel is exposed with strict-auth YARP route", () =>
+        {
+            string? srcRoot = FindSrcRoot();
+            Assert.True(srcRoot is not null, "Could not locate ASA src root directory.");
+
+            string gatewayConfigPath = Path.Combine(srcRoot!, "ApiGateway", "appsettings.json");
+            using var doc = JsonDocument.Parse(File.ReadAllText(gatewayConfigPath));
+            var routes = doc.RootElement.GetProperty("ReverseProxy").GetProperty("Routes");
+            Assert.True(
+                routes.TryGetProperty("bookings-public-cancel-route", out var cancelRoute),
+                "Missing YARP route 'bookings-public-cancel-route' in ApiGateway/appsettings.json");
+            Assert.Equal("hotel-cluster", cancelRoute.GetProperty("ClusterId").GetString());
+            Assert.Equal("strict-auth", cancelRoute.GetProperty("RateLimiterPolicy").GetString());
+            Assert.Equal("/api/bookings/public/cancel", cancelRoute.GetProperty("Match").GetProperty("Path").GetString());
+
+            string controllerPath = Path.Combine(srcRoot!, "Services", "HotelService", "Hotel.API", "Controllers", "BookingsController.cs");
+            string controllerSource = File.ReadAllText(controllerPath);
+            Assert.True(
+                controllerSource.Contains("[HttpPost(\"public/cancel\")]", StringComparison.Ordinal),
+                "BookingsController must expose [HttpPost(\"public/cancel\")]");
+            Assert.True(
+                controllerSource.Contains("CancelPublicBookingCommand", StringComparison.Ordinal),
+                "BookingsController must dispatch CancelPublicBookingCommand");
+        });
+
         return Task.CompletedTask;
+    }
+
+    private static string? FindSrcRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "ApiGateway")) &&
+                Directory.Exists(Path.Combine(dir.FullName, "Services")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        return null;
     }
 }

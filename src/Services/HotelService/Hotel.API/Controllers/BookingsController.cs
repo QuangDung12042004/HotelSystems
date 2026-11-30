@@ -48,6 +48,28 @@ public class BookingsController : ControllerBase
 
         return Ok(booking);
     }
+
+    public record PublicCancelBookingRequest(string Code = "", string Phone = "");
+
+    // 0c. API công khai cho phép khách tự hủy đơn Pending/Confirmed bằng Mã Booking + Số điện thoại
+    [AllowAnonymous]
+    [HttpPost("public/cancel")]
+    public async Task<IActionResult> CancelPublicBooking(
+        [FromBody] PublicCancelBookingRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var cancelled = await _sender.Send(
+            new CancelPublicBookingCommand(request.Code, request.Phone),
+            cancellationToken);
+
+        if (cancelled is null)
+        {
+            return NotFound(new { message = "Không tìm thấy đơn đặt phòng khớp với mã và số điện thoại đã nhập." });
+        }
+
+        return Ok(cancelled);
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetBookings(
     [FromQuery] int? status,
