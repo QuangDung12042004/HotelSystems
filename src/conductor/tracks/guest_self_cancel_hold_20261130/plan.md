@@ -2,18 +2,18 @@
 
 ## Phase 1: Backend Self-Service Cancellation & Gateway Protection
 
-- [ ] Task: Add `CancelPublicBookingCommand` and handler in `Hotel.Application` (TDD)
-  - [ ] Write failing backend unit tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` covering:
+- [x] Task: Add `CancelPublicBookingCommand` and handler in `Hotel.Application` (TDD) 22170bb
+  - [x] Write failing backend unit tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` covering:
     - Cancelling a `Pending` booking with matching code + phone succeeds and sets status to `Cancelled`
     - Cancelling a `Confirmed` booking with matching code + phone succeeds
     - Empty code or phone throws `DomainException`
     - Unknown code or mismatched phone returns `null` (so API yields generic `404 Not Found`)
     - Cancelling a `CheckedIn`, `CheckedOut`, or already `Cancelled` booking throws `DomainException`
-  - [ ] Run backend tests and confirm the new tests fail (Red phase)
-  - [ ] Implement `CancelPublicBookingCommand` and `CancelPublicBookingCommandHandler` in `Services/HotelService/Hotel.Application/Features/Bookings/Commands/CancelPublicBookingCommand.cs`
-  - [ ] Re-run `AsaPms.BackendTests` and verify all tests pass (Green phase)
+  - [x] Run backend tests and confirm the new tests fail (Red phase)
+  - [x] Implement `CancelPublicBookingCommand` and `CancelPublicBookingCommandHandler` in `Services/HotelService/Hotel.Application/Features/Bookings/Commands/CancelPublicBookingCommand.cs`
+  - [x] Re-run `AsaPms.BackendTests` and verify all tests pass (Green phase)
 
-- [ ] Task: Expose `POST /api/bookings/public/cancel` and add strict Gateway rate-limiting route
+- [~] Task: Expose `POST /api/bookings/public/cancel` and add strict Gateway rate-limiting route
   - [ ] Write/update contract tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` verifying `BookingsController.CancelPublicBooking` returns `200 OK` with updated `PublicBookingLookupDto` on success and `404 Not Found` on null result
   - [ ] Add `[AllowAnonymous] [HttpPost("public/cancel")]` endpoint in `Services/HotelService/Hotel.API/Controllers/BookingsController.cs`
   - [ ] Add dedicated YARP route `bookings-public-cancel-route` matching `/api/bookings/public/cancel` with `RateLimiterPolicy: "strict-auth"` in `ApiGateway/appsettings.json`
