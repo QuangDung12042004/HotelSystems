@@ -266,6 +266,71 @@ test('ASA_PMS Live Full-Stack E2E API Flow via ApiGateway (5000)', async (t) => 
       });
       assert.equal(cleanRes.status, 204);
     });
+
+    await t.test('4. Public Booking Lookup, Hold Deadline & Self-Service Cancellation', async () => {
+      const publicCheckIn = `${formatIsoDateOffset(5)}T00:00:00.000Z`;
+      const publicCheckOut = `${formatIsoDateOffset(7)}T00:00:00.000Z`;
+      const guestPhone = '0918889999';
+
+      // 4.1 Tạo đơn đặt phòng công khai (ẩn danh)
+      const createPublicRes = await apiRequest('/bookings/public', {
+        method: 'POST',
+        body: {
+          roomId: createdRoomId,
+          guestName: 'Khách Tự Hủy E2E',
+          guestPhone,
+          checkInDate: publicCheckIn,
+          checkOutDate: publicCheckOut,
+        },
+      });
+      assert.equal(createPublicRes.status, 201);
+      const publicBookingId = createPublicRes.data?.id;
+      assert.ok(publicBookingId);
+
+      // 4.2 Tra cứu công khai theo ID + SĐT và xác minh checkInDeadlineUtc + maskedPhone
+      const lookupRes = await apiRequest(
+        `/bookings/public/lookup?code=${encodeURIComponent(publicBookingId)}&phone=${encodeURIComponent(guestPhone)}`
+      );
+      assert.equal(lookupRes.status, 200);
+      assert.ok(lookupRes.data?.bookingCode);
+      assert.ok(lookupRes.data?.checkInDeadlineUtc);
+      assert.equal(Number.isNaN(new Date(lookupRes.data.checkInDeadlineUtc).getTime()), false);
+      assert.notEqual(lookupRes.data?.maskedPhone, guestPhone);
+
+      const bookingCode = lookupRes.data.bookingCode;
+
+      // 4.3 Từ chối hủy khi nhập sai số điện thoại (404 Not Found không lộ thông tin mã đơn)
+      const wrongPhoneCancelRes = await apiRequest('/bookings/public/cancel', {
+        method: 'POST',
+        body: {
+          code: bookingCode,
+          phone: '0900000000',
+        },
+      });
+      assert.equal(wrongPhoneCancelRes.status, 404);
+
+      // 4.4 Hủy thành công khi khớp mã đặt phòng + số điện thoại (200 OK, status = 5 Cancelled)
+      const validCancelRes = await apiRequest('/bookings/public/cancel', {
+        method: 'POST',
+        body: {
+          code: bookingCode,
+          phone: guestPhone,
+        },
+      });
+      assert.equal(validCancelRes.status, 200);
+      assert.equal(validCancelRes.data?.status, 5);
+      assert.equal(validCancelRes.data?.statusName, 'Cancelled');
+
+      // 4.5 Từ chối hủy lặp lại trên đơn đã hủy (400 Bad Request)
+      const duplicateCancelRes = await apiRequest('/bookings/public/cancel', {
+        method: 'POST',
+        body: {
+          code: bookingCode,
+          phone: guestPhone,
+        },
+      });
+      assert.equal(duplicateCancelRes.status, 400);
+    });
   } finally {
     if (createdRoomId && managerToken) {
       await apiRequest(`/rooms/${createdRoomId}`, {
