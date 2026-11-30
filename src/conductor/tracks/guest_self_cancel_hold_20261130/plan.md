@@ -1,6 +1,6 @@
 # Implementation Plan: Self-Service Guest Booking Cancellation & Hold Countdown
 
-## Phase 1: Backend Self-Service Cancellation & Gateway Protection
+## Phase 1: Backend Self-Service Cancellation & Gateway Protection [checkpoint: 66abbf7]
 
 - [x] Task: Add `CancelPublicBookingCommand` and handler in `Hotel.Application` (TDD) 22170bb
   - [x] Write failing backend unit tests in `Tests/AsaPms.BackendTests/Suites/HotelApplicationTests.cs` covering:
@@ -19,17 +19,17 @@
   - [x] Add dedicated YARP route `bookings-public-cancel-route` matching `/api/bookings/public/cancel` with `RateLimiterPolicy: "strict-auth"` in `ApiGateway/appsettings.json`
   - [x] Run backend build & test suite (`dotnet run --project Tests/AsaPms.BackendTests/AsaPms.BackendTests.csproj`) to verify green build
 
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 2: Frontend Hold Countdown Utility & Self-Service Cancel UX
 
-- [ ] Task: Build pure hold countdown & cancellation eligibility helpers (TDD)
-  - [ ] Write failing unit tests in `WebClient/tests/format.test.mjs` covering `formatHoldCountdown(deadlineUtc, now)` (active >60m, expiring soon ≤60m, expired ≤0, invalid timestamp) and `canGuestSelfCancel(status)` (`1`/`2` true, `3`/`4`/`5` false)
-  - [ ] Run `npm --prefix WebClient test` and confirm the new tests fail (Red phase)
-  - [ ] Implement `formatHoldCountdown` and `canGuestSelfCancel` in `WebClient/src/utils/format.ts`
-  - [ ] Re-run `npm --prefix WebClient test` and verify all unit tests pass (Green phase)
+- [x] Task: Build pure hold countdown & cancellation eligibility helpers (TDD) 02143cf
+  - [x] Write failing unit tests in `WebClient/tests/format.test.mjs` covering `formatHoldCountdown(deadlineUtc, now)` (active >60m, expiring soon ≤60m, expired ≤0, invalid timestamp) and `canGuestSelfCancel(status)` (`1`/`2` true, `3`/`4`/`5` false)
+  - [x] Run `npm --prefix WebClient test` and confirm the new tests fail (Red phase)
+  - [x] Implement `formatHoldCountdown` and `canGuestSelfCancel` in `WebClient/src/utils/format.ts`
+  - [x] Re-run `npm --prefix WebClient test` and verify all unit tests pass (Green phase)
 
-- [ ] Task: Wire `useCancelPublicBookingMutation` and enhance `GuestMyBookingsDrawer`
+- [~] Task: Wire `useCancelPublicBookingMutation` and enhance `GuestMyBookingsDrawer`
   - [ ] Write failing unit/config tests in `WebClient/tests/store-and-guest.test.mjs` covering public cancel payload/state transitions and saved-receipt lookup prefill behavior
   - [ ] Add `cancelPublicBooking` and `useCancelPublicBookingMutation` in `WebClient/src/features/guest/api/guestQueries.ts` (calling `POST /api/bookings/public/cancel`, invalidating `PUBLIC_ROOMS_KEY`, and pushing Vietnamese confirmation toast)
   - [ ] Update `WebClient/src/features/guest/components/GuestMyBookingsDrawer.tsx` to:
