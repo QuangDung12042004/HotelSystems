@@ -25,6 +25,8 @@ let vite;
 let authMod;
 let guestSliceMod;
 let guestTypesMod;
+let guestQueriesMod;
+let axiosClientMod;
 
 before(async () => {
   vite = await createServer({
@@ -36,6 +38,8 @@ before(async () => {
   authMod = await vite.ssrLoadModule('/src/store/authSlice.ts');
   guestSliceMod = await vite.ssrLoadModule('/src/store/guestSlice.ts');
   guestTypesMod = await vite.ssrLoadModule('/src/features/guest/types/guest.types.ts');
+  guestQueriesMod = await vite.ssrLoadModule('/src/features/guest/api/guestQueries.ts');
+  axiosClientMod = await vite.ssrLoadModule('/src/api/axiosClient.ts');
 });
 
 after(async () => {
@@ -115,4 +119,89 @@ test('getRoomVisualProfile maps VIP/Suite and Deluxe rooms to Forest Sanctuary a
   const deluxeProfile = guestTypesMod.getRoomVisualProfile('DLX', 'Deluxe Forest View');
   assert.equal(deluxeProfile.image, '/images/forest-deluxe.jpg');
   assert.equal(deluxeProfile.areaSqm, 42);
+});
+
+test('cancelPublicBooking trims payload, posts to /bookings/public/cancel, and returns Cancelled state', async () => {
+  assert.equal(typeof guestQueriesMod.cancelPublicBooking, 'function');
+  assert.equal(typeof guestQueriesMod.useCancelPublicBookingMutation, 'function');
+
+  const originalPost = axiosClientMod.axiosClient.post;
+  let capturedUrl = '';
+  let capturedBody = null;
+
+  axiosClientMod.axiosClient.post = async (url, body) => {
+    capturedUrl = url;
+    capturedBody = body;
+    return {
+      data: {
+        id: '11111111-1111-1111-1111-111111111111',
+        bookingCode: 'BK2026113001',
+        roomNumber: '101',
+        roomTypeName: 'Deluxe Forest View',
+        guestName: 'Nguyễn Minh Quân',
+        maskedPhone: '091***5678',
+        checkInDate: '2026-12-01T00:00:00.000Z',
+        checkOutDate: '2026-12-03T00:00:00.000Z',
+        pricePerNight: 1200000,
+        posCharges: 0,
+        totalAmount: 2400000,
+        status: 5,
+        statusName: 'Cancelled',
+        createdAt: '2026-11-30T08:00:00.000Z',
+        checkInDeadlineUtc: '2026-12-01T11:00:00.000Z',
+        holdExtensionMinutes: 0,
+        holdNote: null,
+      },
+    };
+  };
+
+  try {
+    const cancelled = await guestQueriesMod.cancelPublicBooking({
+      code: '  BK2026113001  ',
+      phone: '  0912345678 ',
+    });
+
+    assert.equal(capturedUrl, '/bookings/public/cancel');
+    assert.deepEqual(capturedBody, {
+      code: 'BK2026113001',
+      phone: '0912345678',
+    });
+    assert.equal(cancelled.status, 5);
+    assert.equal(cancelled.statusName, 'Cancelled');
+
+    await assert.rejects(
+      () => guestQueriesMod.cancelPublicBooking({ code: '  ', phone: '0912345678' }),
+      /mã đặt phòng/i
+    );
+  } finally {
+    axiosClientMod.axiosClient.post = originalPost;
+  }
+});
+
+test('buildSavedReceiptLookupPrefill prepares lookup tab state from saved receipts', () => {
+  assert.equal(typeof guestQueriesMod.buildSavedReceiptLookupPrefill, 'function');
+
+  const syncedPrefill = guestQueriesMod.buildSavedReceiptLookupPrefill({
+    bookingId: '  BK-SYNCED-01  ',
+    guestPhone: ' 0912345678 ',
+    syncedToServer: true,
+  });
+  assert.deepEqual(syncedPrefill, {
+    activeTab: 'lookup',
+    code: 'BK-SYNCED-01',
+    phone: '0912345678',
+    autoLookup: true,
+  });
+
+  const localPrefill = guestQueriesMod.buildSavedReceiptLookupPrefill({
+    bookingId: 'LOCAL-ABC123',
+    guestPhone: '0912345678',
+    syncedToServer: false,
+  });
+  assert.deepEqual(localPrefill, {
+    activeTab: 'lookup',
+    code: 'LOCAL-ABC123',
+    phone: '0912345678',
+    autoLookup: false,
+  });
 });

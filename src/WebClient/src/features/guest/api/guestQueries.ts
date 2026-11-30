@@ -108,6 +108,77 @@ export const lookupPublicBooking = async (
   return response.data;
 };
 
+export interface CancelPublicBookingInput {
+  code: string;
+  phone: string;
+}
+
+export interface SavedReceiptLookupPrefill {
+  activeTab: 'lookup';
+  code: string;
+  phone: string;
+  autoLookup: boolean;
+}
+
+/**
+ * Prepares lookup tab prefill state from a locally saved guest booking receipt.
+ */
+export const buildSavedReceiptLookupPrefill = (
+  receipt: Pick<GuestBookingReceipt, 'bookingId' | 'guestPhone' | 'syncedToServer'>
+): SavedReceiptLookupPrefill => {
+  const code = receipt.bookingId.trim();
+  const phone = receipt.guestPhone.trim();
+  return {
+    activeTab: 'lookup',
+    code,
+    phone,
+    autoLookup: Boolean(receipt.syncedToServer && code && phone),
+  };
+};
+
+/**
+ * Cancels an eligible guest booking via public self-service endpoint (POST /api/bookings/public/cancel).
+ */
+export const cancelPublicBooking = async (
+  input: CancelPublicBookingInput
+): Promise<PublicBookingLookupResult> => {
+  const code = input.code.trim();
+  const phone = input.phone.trim();
+
+  if (!code || !phone) {
+    throw new Error('Vui lòng nhập đầy đủ mã đặt phòng và số điện thoại đã đăng ký.');
+  }
+
+  const response = await axiosClient.post<PublicBookingLookupResult>('/bookings/public/cancel', {
+    code,
+    phone,
+  });
+  return response.data;
+};
+
+/**
+ * React Query mutation hook for guest self-service booking cancellation.
+ */
+export const useCancelPublicBookingMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: cancelPublicBooking,
+    onSuccess: (cancelled) => {
+      queryClient.invalidateQueries({ queryKey: PUBLIC_ROOMS_KEY });
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      dispatch(
+        pushToast({
+          variant: 'success',
+          title: 'Đã hủy đặt phòng thành công',
+          description: `Đơn ${cancelled.bookingCode} (P.${cancelled.roomNumber}) đã được hủy và mở lại quỹ phòng.`,
+        })
+      );
+    },
+  });
+};
+
 export interface SubmitGuestBookingInput {
   room: PublicRoomItem;
   guestName: string;

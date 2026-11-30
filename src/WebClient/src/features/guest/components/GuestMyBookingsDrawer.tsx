@@ -1,20 +1,33 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../store';
 import {
   closeMyBookingsDrawer,
   removeGuestBookingReceipt,
 } from '../../../store/guestSlice';
 import {
+  buildSavedReceiptLookupPrefill,
   lookupPublicBooking,
   PublicBookingLookupResult,
+  useCancelPublicBookingMutation,
 } from '../api/guestQueries';
-import { formatDateVi, formatVnd } from '../../../utils/format';
+import { GuestBookingReceipt } from '../types/guest.types';
 import {
+  canGuestSelfCancel,
+  formatDateVi,
+  formatHoldCountdown,
+  formatVnd,
+  HoldCountdownState,
+} from '../../../utils/format';
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
   BookmarkIcon,
   CalendarIcon,
   CheckCircleIcon,
+  ClockIcon,
   CloseIcon,
   SearchIcon,
+  SpinnerIcon,
   TrashIcon,
 } from '../../../components/Icons';
 
@@ -41,33 +54,95 @@ const STATUS_BADGE_MAP: Record<number, { label: string; badgeClass: string }> = 
   },
 };
 
+const COUNTDOWN_STYLE_MAP: Record<
+  Exclude<HoldCountdownState, 'unknown'>,
+  { containerClass: string; badgeClass: string; heading: string }
+> = {
+  active: {
+    containerClass: 'bg-forest-50 border-forest-200 text-forest-900',
+    badgeClass: 'bg-white text-forest-800 border-forest-200',
+    heading: 'Thời gian giữ phòng',
+  },
+  warning: {
+    containerClass: 'bg-amber-50 border-amber-200 text-amber-900',
+    badgeClass: 'bg-white text-amber-800 border-amber-300',
+    heading: 'Sắp hết hạn giữ phòng',
+  },
+  expired: {
+    containerClass: 'bg-rose-50 border-rose-200 text-rose-800',
+    badgeClass: 'bg-white text-rose-700 border-rose-200',
+    heading: 'Hết thời hạn giữ phòng',
+  },
+};
+
+const formatDeadlineClockVi = (iso?: string | null): string => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(date);
+};
+
 export const GuestMyBookingsDrawer: React.FC = () => {
   const dispatch = useAppDispatch();
   const { isMyBookingsOpen, myBookings } = useAppSelector((state) => state.guest);
+  const cancelMutation = useCancelPublicBookingMutation();
 
   const [activeTab, setActiveTab] = useState<'saved' | 'lookup'>('saved');
   const [lookupCode, setLookupCode] = useState('');
   const [lookupPhone, setLookupPhone] = useState('');
+  const [verifiedCredentials, setVerifiedCredentials] = useState<{
+    code: string;
+    phone: string;
+  } | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<PublicBookingLookupResult | null>(null);
+  const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
-  if (!isMyBookingsOpen) return null;
+  const isEligibleForHoldDisplay = Boolean(
+    lookupResult && canGuestSelfCancel(lookupResult.status)
+  );
 
-  const handleLookupSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (!isMyBookingsOpen || !isEligibleForHoldDisplay) return;
+    setNowTick(new Date());
+    const intervalId = window.setInterval(() => {
+      setNowTick(new Date());
+    }, 30000);
+    return () => window.clearInterval(intervalId);
+  }, [isMyBookingsOpen, isEligibleForHoldDisplay]);
+
+  const executeLookup = useCallback(async (code: string, phone: string) => {
+    const trimmedCode = code.trim();
+    const trimmedPhone = phone.trim();
+
     setLookupError(null);
+    setCancelError(null);
+    setIsConfirmingCancel(false);
     setLookupResult(null);
+    setVerifiedCredentials(null);
 
-    if (!lookupCode.trim() || !lookupPhone.trim()) {
+    if (!trimmedCode || !trimmedPhone) {
       setLookupError('Vui lòng nhập đầy đủ mã đặt phòng và số điện thoại đã đăng ký.');
       return;
     }
 
     setIsSearching(true);
     try {
-      const result = await lookupPublicBooking(lookupCode, lookupPhone);
+      const result = await lookupPublicBooking(trimmedCode, trimmedPhone);
       setLookupResult(result);
+      setVerifiedCredentials({
+        code: result.bookingCode || trimmedCode,
+        phone: trimmedPhone,
+      });
+      setNowTick(new Date());
     } catch (err) {
       setLookupError(
         err instanceof Error
@@ -77,6 +152,51 @@ export const GuestMyBookingsDrawer: React.FC = () => {
     } finally {
       setIsSearching(false);
     }
+  }, []);
+
+  if (!isMyBookingsOpen) return null;
+
+  const handleLookupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeLookup(lookupCode, lookupPhone);
+  };
+
+  const handleOpenSavedReceiptInLookup = (receipt: GuestBookingReceipt) => {
+    const prefill = buildSavedReceiptLookupPrefill(receipt);
+    setActiveTab(prefill.activeTab);
+    setLookupCode(prefill.code);
+    setLookupPhone(prefill.phone);
+    setLookupError(null);
+    setCancelError(null);
+    setIsConfirmingCancel(false);
+    setLookupResult(null);
+    setVerifiedCredentials(null);
+
+    if (prefill.autoLookup) {
+      void executeLookup(prefill.code, prefill.phone);
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!lookupResult || cancelMutation.isPending) return;
+    const codeToCancel = verifiedCredentials?.code || lookupResult.bookingCode || lookupCode.trim();
+    const phoneToCancel = verifiedCredentials?.phone || lookupPhone.trim();
+
+    setCancelError(null);
+    try {
+      const updated = await cancelMutation.mutateAsync({
+        code: codeToCancel,
+        phone: phoneToCancel,
+      });
+      setLookupResult(updated);
+      setIsConfirmingCancel(false);
+    } catch (err) {
+      setCancelError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể hủy đặt phòng vào lúc này. Vui lòng thử lại hoặc liên hệ lễ tân.'
+      );
+    }
   };
 
   const statusMeta = lookupResult
@@ -85,6 +205,16 @@ export const GuestMyBookingsDrawer: React.FC = () => {
         badgeClass: 'bg-ivory-100 text-obsidian-900 border-ivory-300',
       }
     : null;
+
+  const holdCountdown =
+    lookupResult && isEligibleForHoldDisplay
+      ? formatHoldCountdown(lookupResult.checkInDeadlineUtc, nowTick)
+      : null;
+
+  const holdStyle =
+    holdCountdown && holdCountdown.state !== 'unknown'
+      ? COUNTDOWN_STYLE_MAP[holdCountdown.state]
+      : null;
 
   return (
     <div
@@ -128,7 +258,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                 : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
             }`}
           >
-            Đã lưu trên máy ({myBookings.length})
+            Phiếu đã lưu ({myBookings.length})
           </button>
           <button
             type="button"
@@ -140,7 +270,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
             }`}
           >
             <SearchIcon size={13} />
-            Tra cứu trực tuyến
+            Tra cứu
           </button>
         </div>
 
@@ -177,6 +307,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       type="button"
                       onClick={() => dispatch(removeGuestBookingReceipt(item.bookingId))}
                       title="Xóa khỏi lịch sử trình duyệt"
+                      aria-label={`Xóa phiếu ${item.bookingId} khỏi lịch sử trình duyệt`}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
                     >
                       <TrashIcon size={14} />
@@ -209,8 +340,18 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="font-mono text-[10px] text-slate-400 truncate">
-                    Mã đơn: {item.bookingId}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="font-mono text-[10px] text-slate-400 truncate">
+                      Mã đơn: {item.bookingId}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSavedReceiptInLookup(item)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-ivory-300 hover:border-forest-600 hover:text-forest-700 text-[11px] font-bold text-obsidian-900 transition"
+                    >
+                      Tra cứu &amp; quản lý
+                      <ArrowRightIcon size={12} />
+                    </button>
                   </div>
                 </div>
               ))
@@ -230,7 +371,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                     value={lookupCode}
                     onChange={(e) => setLookupCode(e.target.value)}
                     placeholder="VD: BK20261127... hoặc UUID"
-                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white font-mono text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
                   />
                 </div>
 
@@ -243,7 +384,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                     value={lookupPhone}
                     onChange={(e) => setLookupPhone(e.target.value)}
                     placeholder="VD: 0901234567"
-                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                    className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white font-mono text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
                   />
                 </div>
 
@@ -252,7 +393,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                   disabled={isSearching}
                   className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white text-xs font-bold transition"
                 >
-                  <SearchIcon size={14} />
+                  {isSearching ? <SpinnerIcon size={14} /> : <SearchIcon size={14} />}
                   {isSearching ? 'Đang tra cứu hệ thống...' : 'Tra cứu đơn đặt phòng'}
                 </button>
               </form>
@@ -264,7 +405,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
               )}
 
               {lookupResult && statusMeta && (
-                <div className="rounded-2xl border border-ivory-200 bg-white shadow-soft p-4 space-y-3">
+                <div className="rounded-2xl border border-ivory-200 bg-white shadow-soft p-4 space-y-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <span
@@ -280,6 +421,36 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       {lookupResult.bookingCode}
                     </span>
                   </div>
+
+                  {/* Live Hold Countdown Banner (Pending / Confirmed only) */}
+                  {holdCountdown && holdStyle && (
+                    <div
+                      className={`rounded-xl border p-3 space-y-1.5 ${holdStyle.containerClass}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                          <ClockIcon size={13} />
+                          {holdStyle.heading}
+                        </span>
+                        <span
+                          className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border tabular-nums ${holdStyle.badgeClass}`}
+                        >
+                          {holdCountdown.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] opacity-85">
+                        Hạn giữ phòng đến{' '}
+                        <span className="font-mono font-semibold">
+                          {formatDeadlineClockVi(lookupResult.checkInDeadlineUtc)}
+                        </span>
+                        {lookupResult.holdExtensionMinutes > 0 && (
+                          <span className="ml-1 font-semibold">
+                            (đã gia hạn +{lookupResult.holdExtensionMinutes} phút)
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5 text-xs text-slate-600">
                     <div className="flex items-center justify-between">
@@ -304,7 +475,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                         </span>
                       </div>
                     )}
-                    {lookupResult.holdExtensionMinutes > 0 && (
+                    {lookupResult.holdExtensionMinutes > 0 && !holdCountdown && (
                       <div className="flex items-center justify-between text-amber-700">
                         <span>Gia hạn giữ phòng</span>
                         <span className="font-semibold">+{lookupResult.holdExtensionMinutes} phút</span>
@@ -322,6 +493,70 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       </span>
                     </div>
                   </div>
+
+                  {/* Self-Service Cancellation Action & Inline Two-Step Confirmation */}
+                  {canGuestSelfCancel(lookupResult.status) && (
+                    <div className="pt-3 border-t border-ivory-200 space-y-2.5">
+                      {!isConfirmingCancel ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCancelError(null);
+                            setIsConfirmingCancel(true);
+                          }}
+                          className="w-full py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-bold transition"
+                        >
+                          Hủy đặt phòng
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 space-y-3">
+                          <div className="flex items-start gap-2 text-rose-800">
+                            <AlertCircleIcon size={16} className="shrink-0 mt-0.5 text-rose-600" />
+                            <div className="space-y-1 text-xs">
+                              <p className="font-bold">Xác nhận hủy đặt phòng?</p>
+                              <p className="text-[11px] text-rose-700 leading-relaxed">
+                                Bạn sắp hủy đơn{' '}
+                                <span className="font-mono font-bold">
+                                  {lookupResult.bookingCode}
+                                </span>{' '}
+                                — P.{lookupResult.roomNumber} ({formatDateVi(lookupResult.checkInDate)} →{' '}
+                                {formatDateVi(lookupResult.checkOutDate)}). Thao tác này không thể hoàn tác.
+                              </p>
+                            </div>
+                          </div>
+
+                          {cancelError && (
+                            <div className="rounded-lg bg-white border border-rose-300 px-3 py-2 text-[11px] text-rose-700 font-medium">
+                              {cancelError}
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={cancelMutation.isPending}
+                              onClick={() => {
+                                setIsConfirmingCancel(false);
+                                setCancelError(null);
+                              }}
+                              className="flex-1 py-2 px-3 rounded-lg bg-white border border-ivory-300 hover:bg-ivory-50 disabled:opacity-60 text-obsidian-900 text-xs font-bold transition"
+                            >
+                              Giữ lại đơn
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cancelMutation.isPending}
+                              onClick={() => void handleConfirmCancel()}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold transition"
+                            >
+                              {cancelMutation.isPending && <SpinnerIcon size={13} />}
+                              {cancelMutation.isPending ? 'Đang hủy...' : 'Xác nhận hủy'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
