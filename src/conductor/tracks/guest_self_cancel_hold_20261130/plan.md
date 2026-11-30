@@ -21,7 +21,7 @@
 
 - [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
-## Phase 2: Frontend Hold Countdown Utility & Self-Service Cancel UX
+## Phase 2: Frontend Hold Countdown Utility & Self-Service Cancel UX [checkpoint: ff87d4d]
 
 - [x] Task: Build pure hold countdown & cancellation eligibility helpers (TDD) 02143cf
   - [x] Write failing unit tests in `WebClient/tests/format.test.mjs` covering `formatHoldCountdown(deadlineUtc, now)` (active >60m, expiring soon ≤60m, expired ≤0, invalid timestamp) and `canGuestSelfCancel(status)` (`1`/`2` true, `3`/`4`/`5` false)
@@ -38,11 +38,11 @@
     - Add a **"Tra cứu & quản lý"** shortcut button on saved receipts in the `Phiếu đã lưu` tab that jumps to the `Tra cứu` tab pre-filled with the saved booking code & phone
   - [x] Run `npm --prefix WebClient test`, `npm --prefix WebClient run lint`, and `npm --prefix WebClient run build` and verify zero errors
 
-- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: End-to-End Verification & Full-Stack Regression Suite
 
-- [ ] Task: Extend Live E2E API test suite for public self-service cancellation
+- [~] Task: Extend Live E2E API test suite for public self-service cancellation
   - [ ] Add E2E test cases in `Tests/run-e2e-api-tests.mjs` covering:
     - Creating a public booking, looking it up (`GET /api/bookings/public/lookup`), verifying `checkInDeadlineUtc`
     - Rejecting mismatched phone on `POST /api/bookings/public/cancel` with `404`
