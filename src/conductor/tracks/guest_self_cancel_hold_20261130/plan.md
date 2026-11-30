@@ -29,16 +29,16 @@
   - [x] Implement `formatHoldCountdown` and `canGuestSelfCancel` in `WebClient/src/utils/format.ts`
   - [x] Re-run `npm --prefix WebClient test` and verify all unit tests pass (Green phase)
 
-- [~] Task: Wire `useCancelPublicBookingMutation` and enhance `GuestMyBookingsDrawer`
-  - [ ] Write failing unit/config tests in `WebClient/tests/store-and-guest.test.mjs` covering public cancel payload/state transitions and saved-receipt lookup prefill behavior
-  - [ ] Add `cancelPublicBooking` and `useCancelPublicBookingMutation` in `WebClient/src/features/guest/api/guestQueries.ts` (calling `POST /api/bookings/public/cancel`, invalidating `PUBLIC_ROOMS_KEY`, and pushing Vietnamese confirmation toast)
-  - [ ] Update `WebClient/src/features/guest/components/GuestMyBookingsDrawer.tsx` to:
+- [x] Task: Wire `useCancelPublicBookingMutation` and enhance `GuestMyBookingsDrawer` ff87d4d
+  - [x] Write failing unit/config tests in `WebClient/tests/store-and-guest.test.mjs` covering public cancel payload/state transitions and saved-receipt lookup prefill behavior
+  - [x] Add `cancelPublicBooking` and `useCancelPublicBookingMutation` in `WebClient/src/features/guest/api/guestQueries.ts` (calling `POST /api/bookings/public/cancel`, invalidating `PUBLIC_ROOMS_KEY`, and pushing Vietnamese confirmation toast)
+  - [x] Update `WebClient/src/features/guest/components/GuestMyBookingsDrawer.tsx` to:
     - Render the live hold countdown banner (refreshing every 30s) and any staff `holdNote` / `holdExtensionMinutes` for `Pending`/`Confirmed` lookup results
     - Render the **Hủy đặt phòng** button and inline two-step confirmation panel for eligible statuses (`1`/`2`), updating displayed lookup status to `Đã hủy` on success
     - Add a **"Tra cứu & quản lý"** shortcut button on saved receipts in the `Phiếu đã lưu` tab that jumps to the `Tra cứu` tab pre-filled with the saved booking code & phone
-  - [ ] Run `npm --prefix WebClient test`, `npm --prefix WebClient run lint`, and `npm --prefix WebClient run build` and verify zero errors
+  - [x] Run `npm --prefix WebClient test`, `npm --prefix WebClient run lint`, and `npm --prefix WebClient run build` and verify zero errors
 
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [~] Task: Phase Verification & Checkpoint (Refer to workflow.md)
 
 ## Phase 3: End-to-End Verification & Full-Stack Regression Suite
 
