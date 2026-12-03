@@ -1,17 +1,16 @@
 ﻿using Hotel.Domain.Entities;
+using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
 using MediatR;
 
 namespace Hotel.Application.Features.Rooms.Commands;
 
-// 1. Dữ liệu đầu vào (Command) trả về Guid của Hạng phòng mới
 public record CreateRoomTypeCommand(
     string Code,
     string Name,
     int MaxOccupancy,
     decimal DefaultPricePerNight) : IRequest<Guid>;
 
-// 2. Bộ xử lý nghiệp vụ (Handler)
 public class CreateRoomTypeCommandHandler : IRequestHandler<CreateRoomTypeCommand, Guid>
 {
     private readonly IUnitOfWork _unitOfWork;
@@ -23,7 +22,11 @@ public class CreateRoomTypeCommandHandler : IRequestHandler<CreateRoomTypeComman
 
     public async Task<Guid> Handle(CreateRoomTypeCommand request, CancellationToken cancellationToken)
     {
-        // Khởi tạo Rich Domain Entity (Tự động kiểm tra hợp lệ trong Constructor của RoomType)
+        if (await _unitOfWork.RoomTypes.IsCodeExistsAsync(request.Code, cancellationToken))
+        {
+            throw new DomainException($"Mã hạng phòng '{request.Code.Trim().ToUpperInvariant()}' đã tồn tại trong hệ thống.");
+        }
+
         var roomType = new RoomType(
             request.Code,
             request.Name,

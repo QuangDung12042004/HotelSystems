@@ -13,21 +13,24 @@ namespace Hotel.Infrastructure.Persistence.Configurations
             builder.Property(r => r.RoomNumber)
                 .IsRequired()
                 .HasMaxLength(10)
-                .IsUnicode(false); // Không sử dụng Unicode cho cột RoomNumber
+                .IsUnicode(false);
+            builder.Property(r => r.Floor)
+                .HasColumnName("floor");
             builder.Property(r => r.BasePricePerNight)
+                .HasPrecision(18, 2)
                 .IsRequired();
             builder.Property(r => r.Status)
-                .HasConversion<int>(); // Chuyển đổi enum sang string khi lưu vào cơ sở dữ liệu
+                .HasConversion<int>();
             builder.Property(r => r.RowVersion)
                 .IsRowVersion();
             builder.HasIndex(r => r.RoomNumber)
-                .IsUnique() // Đảm bảo rằng RoomNumber là duy nhất
-                .HasFilter("Isdeleted = 0"); // Chỉ áp dụng chỉ mục cho các bản ghi chưa bị xóa 
+                .IsUnique()
+                .HasFilter("[IsDeleted] = 0");
             builder.HasOne(r => r.RoomType)
                 .WithMany(rt => rt.Rooms)
                 .HasForeignKey(r => r.RoomTypeId)
-                .OnDelete(DeleteBehavior.Restrict); // Không xóa các phòng khi loại phòng bị xóa
-            builder.HasQueryFilter(r => !r.IsDeleted); // Lọc các bản ghi đã bị xóa khi truy vấn
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.HasQueryFilter(r => !r.IsDeleted);
         }
     }
 }

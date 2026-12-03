@@ -29,10 +29,26 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("GatewayCors", policy =>
     {
-        policy.WithOrigins(allowedOrigins)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+        if (builder.Environment.IsDevelopment())
+        {
+            var allowedSet = new HashSet<string>(allowedOrigins, StringComparer.OrdinalIgnoreCase);
+            policy.SetIsOriginAllowed(origin =>
+                allowedSet.Contains(origin.TrimEnd('/')) ||
+                (Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                 (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+                 (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                  uri.Host.Equals("127.0.0.1", StringComparison.Ordinal))))
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
     });
 });
 

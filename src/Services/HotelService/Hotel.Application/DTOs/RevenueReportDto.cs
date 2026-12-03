@@ -35,4 +35,5 @@ public record RevenueReportDto(
     decimal GrandTotalRevenue,
     decimal PendingRevenue,
     IReadOnlyList<DailyRevenueItemDto> DailyBreakdown,
-    IReadOnlyList<InvoiceSummaryDto> Invoices);
+    IReadOnlyList<InvoiceSummaryDto> Invoices,
+    int NoShowCount = 0);

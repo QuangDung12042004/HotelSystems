@@ -1,13 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { axiosClient } from '../../../api/axiosClient';
 import { useAppDispatch } from '../../../store';
-import { addGuestBookingReceipt } from '../../../store/guestSlice';
+import {
+  addGuestBookingReceipt,
+  setGuestAccount,
+  updateGuestBookingReceiptPayment,
+} from '../../../store/guestSlice';
 import { pushToast } from '../../../store/uiSlice';
-import { ROOM_RACK_KEY } from '../../rooms/api/roomQueries';
 import { calculateNights } from '../../../utils/format';
+import { ROOM_RACK_KEY } from '../../rooms/api/roomQueries';
 import {
   FALLBACK_PUBLIC_MENU,
   FALLBACK_PUBLIC_ROOMS,
+  GuestAccountUser,
   GuestBookingReceipt,
   PublicMenuItem,
   PublicRoomItem,
@@ -15,61 +20,48 @@ import {
 
 export const PUBLIC_ROOMS_KEY = ['public-rooms'] as const;
 export const PUBLIC_POS_MENU_KEY = ['public-pos-menu'] as const;
+export const MY_GUEST_BOOKINGS_KEY = ['my-guest-bookings'] as const;
 
-export interface PublicMenuResult {
-  items: PublicMenuItem[];
-  isLive: boolean;
-}
+const IS_PRODUCTION_BUILD = Boolean(
+  (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env?.PROD
+);
 
-// Lấy thực đơn nhà hàng công khai cho Website khách hàng (GET /api/pos/menu/public)
-export const usePublicPosMenuQuery = () => {
+export const usePublicRoomsQuery = (checkIn?: string | null, checkOut?: string | null) => {
   return useQuery({
-    queryKey: PUBLIC_POS_MENU_KEY,
-    retry: false,
-    queryFn: async (): Promise<PublicMenuResult> => {
+    queryKey: [...PUBLIC_ROOMS_KEY, checkIn || '', checkOut || ''],
+    retry: IS_PRODUCTION_BUILD ? 2 : 0,
+    queryFn: async (): Promise<{ rooms: PublicRoomItem[]; isLive: boolean }> => {
       try {
-        const response = await axiosClient.get<PublicMenuItem[]>('/pos/menu/public');
-        return { items: response.data, isLive: true };
+        const params: Record<string, string> = {};
+        if (checkIn && checkOut && new Date(checkOut) > new Date(checkIn)) {
+          params.checkIn = new Date(`${checkIn}T00:00:00.000Z`).toISOString();
+          params.checkOut = new Date(`${checkOut}T00:00:00.000Z`).toISOString();
+        }
+        const res = await axiosClient.get<PublicRoomItem[]>('/rooms/public', { params });
+        return { rooms: res.data, isLive: true };
       } catch (err) {
-        if (import.meta.env.PROD) {
+        if (IS_PRODUCTION_BUILD) {
           throw err;
         }
-        return { items: FALLBACK_PUBLIC_MENU, isLive: false };
+        return { rooms: FALLBACK_PUBLIC_ROOMS, isLive: false };
       }
     },
   });
 };
 
-export interface PublicRoomsResult {
-  rooms: PublicRoomItem[];
-  isLive: boolean;
-}
-
-// Lấy danh sách phòng công khai cho Website khách hàng (GET /api/rooms/public)
-export const usePublicRoomsQuery = (
-  checkIn?: string | null,
-  checkOut?: string | null
-) => {
-  const hasValidRange = Boolean(checkIn && checkOut && checkOut > checkIn);
-
+export const usePublicPosMenuQuery = () => {
   return useQuery({
-    queryKey: [...PUBLIC_ROOMS_KEY, hasValidRange ? checkIn : null, hasValidRange ? checkOut : null],
-    retry: false,
-    queryFn: async (): Promise<PublicRoomsResult> => {
+    queryKey: PUBLIC_POS_MENU_KEY,
+    retry: IS_PRODUCTION_BUILD ? 2 : 0,
+    queryFn: async (): Promise<{ items: PublicMenuItem[]; isLive: boolean }> => {
       try {
-        const params: Record<string, string> = {};
-        if (hasValidRange) {
-          params.checkIn = `${checkIn}T00:00:00.000Z`;
-          params.checkOut = `${checkOut}T00:00:00.000Z`;
-        }
-        const response = await axiosClient.get<PublicRoomItem[]>('/rooms/public', { params });
-        return { rooms: response.data, isLive: true };
+        const res = await axiosClient.get<PublicMenuItem[]>('/pos/menu/public');
+        return { items: res.data, isLive: true };
       } catch (err) {
-        if (import.meta.env.PROD) {
+        if (IS_PRODUCTION_BUILD) {
           throw err;
         }
-        // Ở chế độ Dev local khi Backend chưa chạy, hiển thị dữ liệu mẫu để preview giao diện
-        return { rooms: FALLBACK_PUBLIC_ROOMS, isLive: false };
+        return { items: FALLBACK_PUBLIC_MENU, isLive: false };
       }
     },
   });
@@ -87,6 +79,9 @@ export interface PublicBookingLookupResult {
   pricePerNight: number;
   posCharges: number;
   totalAmount: number;
+  paidAmount: number;
+  pendingDepositAmount?: number;
+  balanceDue: number;
   status: number;
   statusName: string;
   createdAt: string;
@@ -124,9 +119,9 @@ export interface SavedReceiptLookupPrefill {
  * Prepares lookup tab prefill state from a locally saved guest booking receipt.
  */
 export const buildSavedReceiptLookupPrefill = (
-  receipt: Pick<GuestBookingReceipt, 'bookingId' | 'guestPhone' | 'syncedToServer'>
+  receipt: Pick<GuestBookingReceipt, 'bookingId' | 'bookingCode' | 'guestPhone' | 'syncedToServer'>
 ): SavedReceiptLookupPrefill => {
-  const code = receipt.bookingId.trim();
+  const code = (receipt.bookingCode || receipt.bookingId).trim();
   const phone = receipt.guestPhone.trim();
   return {
     activeTab: 'lookup',
@@ -156,25 +151,163 @@ export const cancelPublicBooking = async (
   return response.data;
 };
 
-/**
- * React Query mutation hook for guest self-service booking cancellation.
- */
 export const useCancelPublicBookingMutation = () => {
   const queryClient = useQueryClient();
   const dispatch = useAppDispatch();
 
   return useMutation({
     mutationFn: cancelPublicBooking,
-    onSuccess: (cancelled) => {
+    onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: PUBLIC_ROOMS_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: MY_GUEST_BOOKINGS_KEY });
+      dispatch(
+        pushToast({
+          variant: 'info',
+          title: `Đã hủy đặt phòng ${updated.bookingCode}`,
+          description: 'Đơn đặt phòng của bạn đã được hủy thành công.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Không thể hủy đặt phòng',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+export interface SubmitPublicDepositInput {
+  code: string;
+  phone: string;
+  amount: number;
+  method?: number;
+  transactionRef?: string;
+}
+
+export const useSubmitPublicDepositMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async (input: SubmitPublicDepositInput): Promise<PublicBookingLookupResult> => {
+      const response = await axiosClient.post<PublicBookingLookupResult>('/bookings/public/deposit', {
+        code: input.code.trim(),
+        phone: input.phone.trim(),
+        amount: input.amount,
+        method: input.method ?? 4, // PaymentMethod.VietQr
+        transactionRef: input.transactionRef?.trim() || null,
+      });
+      return response.data;
+    },
+    onSuccess: (updated) => {
+      dispatch(
+        updateGuestBookingReceiptPayment({
+          bookingId: updated.id,
+          paidAmount: updated.paidAmount,
+          pendingDepositAmount: updated.pendingDepositAmount ?? 0,
+          balanceDue: updated.balanceDue,
+        })
+      );
+      queryClient.invalidateQueries({ queryKey: MY_GUEST_BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking-folio', updated.id] });
+      dispatch(
+        pushToast({
+          variant: 'info',
+          title: `Đã gửi thông báo đặt cọc cho đơn ${updated.bookingCode}`,
+          description:
+            'Giao dịch đang ở trạng thái chờ lễ tân đối soát sao kê. Đơn sẽ tự động xác nhận ngay khi tiền về.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Xác nhận đặt cọc thất bại',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+// Đăng ký & Đăng nhập tài khoản thành viên Khách hàng (bảng Guests)
+export const useGuestRegisterMutation = () => {
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async (payload: {
+      fullName: string;
+      phone: string;
+      email?: string;
+      password: string;
+    }): Promise<GuestAccountUser> => {
+      const res = await axiosClient.post<GuestAccountUser>('/guests/public/register', {
+        fullName: payload.fullName.trim(),
+        phone: payload.phone.trim(),
+        email: payload.email?.trim() || null,
+        password: payload.password,
+      });
+      return res.data;
+    },
+    onSuccess: (account) => {
+      dispatch(setGuestAccount(account));
       dispatch(
         pushToast({
           variant: 'success',
-          title: 'Đã hủy đặt phòng thành công',
-          description: `Đơn ${cancelled.bookingCode} (P.${cancelled.roomNumber}) đã được hủy và mở lại quỹ phòng.`,
+          title: `Chào mừng ${account.fullName}!`,
+          description: 'Tài khoản thành viên ASA Grand đã sẵn sàng.',
         })
       );
+    },
+  });
+};
+
+export const useGuestLoginMutation = () => {
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async (payload: {
+      phone: string;
+      password: string;
+    }): Promise<GuestAccountUser> => {
+      const res = await axiosClient.post<GuestAccountUser>('/guests/public/login', {
+        phone: payload.phone.trim(),
+        password: payload.password,
+      });
+      return res.data;
+    },
+    onSuccess: (account) => {
+      dispatch(setGuestAccount(account));
+      dispatch(
+        pushToast({
+          variant: 'success',
+          title: `Xin chào, ${account.fullName}`,
+          description: 'Đã đồng bộ lịch sử đặt phòng và ưu đãi thành viên của bạn.',
+        })
+      );
+    },
+  });
+};
+
+export const useMyGuestAccountBookingsQuery = (guestToken?: string | null) => {
+  return useQuery({
+    queryKey: [...MY_GUEST_BOOKINGS_KEY, guestToken ?? ''],
+    enabled: Boolean(guestToken),
+    queryFn: async (): Promise<PublicBookingLookupResult[]> => {
+      const res = await axiosClient.get<PublicBookingLookupResult[]>('/guests/public/me/bookings', {
+        headers: {
+          Authorization: `Bearer ${guestToken}`,
+        },
+      });
+      return res.data;
     },
   });
 };
@@ -186,6 +319,8 @@ export interface SubmitGuestBookingInput {
   guestEmail?: string;
   checkInDate: string;
   checkOutDate: string;
+  adults?: number;
+  children?: number;
   specialRequests?: string;
 }
 
@@ -204,16 +339,27 @@ export const useCreateGuestBookingMutation = () => {
         const checkInIso = new Date(`${input.checkInDate}T00:00:00.000Z`).toISOString();
         const checkOutIso = new Date(`${input.checkOutDate}T00:00:00.000Z`).toISOString();
 
-        const res = await axiosClient.post<{ id: string }>('/bookings/public', {
+        const res = await axiosClient.post<{
+          id: string;
+          bookingCode?: string;
+          totalAmount?: number;
+        }>('/bookings/public', {
           roomId: input.room.roomId,
           guestName: input.guestName,
           guestPhone: input.guestPhone,
+          guestEmail: input.guestEmail || null,
           checkInDate: checkInIso,
           checkOutDate: checkOutIso,
+          adults: input.adults ?? 1,
+          children: input.children ?? 0,
+          specialRequests: input.specialRequests || null,
         });
+
+        const serverTotal = res.data.totalAmount ?? totalAmount;
 
         return {
           bookingId: res.data.id,
+          bookingCode: res.data.bookingCode || res.data.id,
           roomId: input.room.roomId,
           roomNumber: input.room.roomNumber,
           roomTypeName: input.room.roomTypeName,
@@ -224,16 +370,20 @@ export const useCreateGuestBookingMutation = () => {
           checkInDate: input.checkInDate,
           checkOutDate: input.checkOutDate,
           nights,
-          totalAmount,
+          totalAmount: serverTotal,
+          paidAmount: 0,
+          balanceDue: serverTotal,
           specialRequests: input.specialRequests,
           createdAt: new Date().toISOString(),
           syncedToServer: true,
         };
       }
 
-      // Chế độ preview khi backend chưa restart endpoint public
+      // Chế độ preview khi backend chưa chạy
+      const localId = `LOCAL-${Date.now().toString(36).toUpperCase()}`;
       return {
-        bookingId: `LOCAL-${Date.now().toString(36).toUpperCase()}`,
+        bookingId: localId,
+        bookingCode: localId,
         roomId: input.room.roomId,
         roomNumber: input.room.roomNumber,
         roomTypeName: input.room.roomTypeName,
@@ -245,6 +395,8 @@ export const useCreateGuestBookingMutation = () => {
         checkOutDate: input.checkOutDate,
         nights,
         totalAmount,
+        paidAmount: 0,
+        balanceDue: totalAmount,
         specialRequests: input.specialRequests,
         createdAt: new Date().toISOString(),
         syncedToServer: false,
@@ -254,13 +406,14 @@ export const useCreateGuestBookingMutation = () => {
       dispatch(addGuestBookingReceipt(receipt));
       queryClient.invalidateQueries({ queryKey: PUBLIC_ROOMS_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: MY_GUEST_BOOKINGS_KEY });
       dispatch(
         pushToast({
           variant: 'success',
           title: 'Đặt phòng thành công!',
           description: receipt.syncedToServer
-            ? `Đơn đặt phòng P.${receipt.roomNumber} đã được gửi trực tiếp tới lễ tân ASA Grand.`
-            : `Đã lưu phiếu đặt phòng tạm cho P.${receipt.roomNumber} (khởi động lại Backend để đồng bộ SQL Server).`,
+            ? `Đơn ${receipt.bookingCode} (P.${receipt.roomNumber}) đã được gửi tới lễ tân. Bạn có thể đặt cọc VietQR ngay.`
+            : `Đã lưu phiếu đặt phòng tạm cho P.${receipt.roomNumber}.`,
         })
       );
     },

@@ -12,6 +12,7 @@ import {
   usePosMenuQuery,
   usePosOrdersQuery,
   usePosSummaryQuery,
+  useRetryAllFailedPosOrdersMutation,
   useRetrySyncOrderMutation,
   useToggleMenuAvailabilityMutation,
   useUpdateMenuItemMutation,
@@ -198,6 +199,7 @@ export const PosWorkspaceView: React.FC<PosWorkspaceViewProps> = ({ allRooms }) 
   const updateOrderStatusMutation = useUpdatePosOrderStatusMutation();
   const cancelOrderMutation = useCancelPosOrderMutation();
   const retrySyncMutation = useRetrySyncOrderMutation();
+  const retryAllFailedMutation = useRetryAllFailedPosOrdersMutation();
   const createMenuMutation = useCreateMenuItemMutation();
   const updateMenuMutation = useUpdateMenuItemMutation();
   const toggleMenuMutation = useToggleMenuAvailabilityMutation();
@@ -492,7 +494,7 @@ export const PosWorkspaceView: React.FC<PosWorkspaceViewProps> = ({ allRooms }) 
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
           <CheckCircleIcon size={12} />
-          Đã đồng bộ RabbitMQ
+          Đã đồng bộ vào phòng
         </span>
       );
     }
@@ -500,7 +502,7 @@ export const PosWorkspaceView: React.FC<PosWorkspaceViewProps> = ({ allRooms }) 
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 ring-1 ring-amber-200">
         <AlertCircleIcon size={12} />
-        Lỗi gửi RabbitMQ
+        Chờ đồng bộ lại
       </span>
     );
   };
@@ -564,9 +566,18 @@ export const PosWorkspaceView: React.FC<PosWorkspaceViewProps> = ({ allRooms }) 
               Hủy hôm nay: {summary?.cancelledOrders ?? 0}
             </span>
             {(summary?.failedSyncOrders ?? 0) > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
-                {summary?.failedSyncOrders} lỗi RabbitMQ
-              </span>
+              <button
+                type="button"
+                disabled={retryAllFailedMutation.isPending}
+                onClick={() => retryAllFailedMutation.mutate()}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-bold transition disabled:opacity-60"
+                title="Đồng bộ tất cả đơn treo phòng bị lỗi RabbitMQ sang HotelService"
+              >
+                <RefreshIcon size={10} />
+                {retryAllFailedMutation.isPending
+                  ? 'Đang đồng bộ...'
+                  : `Đồng bộ ngay (${summary?.failedSyncOrders})`}
+              </button>
             )}
           </div>
         </div>
@@ -1688,7 +1699,27 @@ export const PosWorkspaceView: React.FC<PosWorkspaceViewProps> = ({ allRooms }) 
                           {renderOrderStatusBadge(order.status)}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          {renderSyncBadge(order.paymentMethod, order.syncStatus)}
+                          <div className="flex items-center gap-1.5">
+                            {renderSyncBadge(order.paymentMethod, order.syncStatus)}
+                            {order.status !== PosOrderStatus.Cancelled &&
+                              order.paymentMethod === PosPaymentMethod.ChargeToRoom &&
+                              order.syncStatus === OrderSyncStatus.PublishFailed && (
+                                <button
+                                  type="button"
+                                  disabled={retrySyncMutation.isPending}
+                                  onClick={() =>
+                                    retrySyncMutation.mutate({
+                                      orderId: order.id,
+                                      orderCode: order.orderCode,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-semibold transition"
+                                >
+                                  <RefreshIcon size={10} />
+                                  Gửi lại
+                                </button>
+                              )}
+                          </div>
                         </td>
                         <td className="py-3 px-5 text-right font-mono font-bold text-obsidian-900 tabular-nums whitespace-nowrap">
                           {formatVnd(order.totalAmount)}

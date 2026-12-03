@@ -243,11 +243,11 @@ test('ASA_PMS Live Full-Stack E2E API Flow via ApiGateway (5000)', async (t) => 
       assert.equal(posSummary.status, 200);
       assert.ok(posSummary.data.totalOrders >= 3);
 
-      // Check-out & kiểm tra Báo cáo Doanh thu
+      // Check-out (tất toán bằng Tiền mặt) & kiểm tra Báo cáo Doanh thu
       const checkOutRes = await apiRequest(`/bookings/${bookingId}/check-out`, {
         method: 'PUT',
         token: managerToken,
-        body: { additionalPosCharges: 50000 },
+        body: { additionalPosCharges: 50000, paymentMethod: 1 },
       });
       assert.equal(checkOutRes.status, 204);
 
@@ -272,7 +272,7 @@ test('ASA_PMS Live Full-Stack E2E API Flow via ApiGateway (5000)', async (t) => 
       const publicCheckOut = `${formatIsoDateOffset(7)}T00:00:00.000Z`;
       const guestPhone = '0918889999';
 
-      // 4.1 Tạo đơn đặt phòng công khai (ẩn danh)
+      // 4.1 Tạo đơn đặt phòng công khai (ẩn danh -> khởi tạo trạng thái Pending = 1)
       const createPublicRes = await apiRequest('/bookings/public', {
         method: 'POST',
         body: {
@@ -284,6 +284,7 @@ test('ASA_PMS Live Full-Stack E2E API Flow via ApiGateway (5000)', async (t) => 
         },
       });
       assert.equal(createPublicRes.status, 201);
+      assert.equal(createPublicRes.data?.status, 1);
       const publicBookingId = createPublicRes.data?.id;
       assert.ok(publicBookingId);
 
@@ -330,6 +331,74 @@ test('ASA_PMS Live Full-Stack E2E API Flow via ApiGateway (5000)', async (t) => 
         },
       });
       assert.equal(duplicateCancelRes.status, 400);
+    });
+
+    await t.test('5. Public VietQR Pending Deposit -> Staff Verify -> Auto Confirm', async () => {
+      const depCheckIn = `${formatIsoDateOffset(8)}T00:00:00.000Z`;
+      const depCheckOut = `${formatIsoDateOffset(10)}T00:00:00.000Z`;
+      const depPhone = '0917778888';
+
+      const createRes = await apiRequest('/bookings/public', {
+        method: 'POST',
+        body: {
+          roomId: createdRoomId,
+          guestName: 'Khách Đặt Cọc VietQR E2E',
+          guestPhone: depPhone,
+          checkInDate: depCheckIn,
+          checkOutDate: depCheckOut,
+        },
+      });
+      assert.equal(createRes.status, 201);
+      assert.equal(createRes.data?.status, 1);
+      const depBookingId = createRes.data.id;
+      const depCode = createRes.data.bookingCode;
+
+      // Khách khai báo cọc -> PendingVerification (paidAmount = 0, pendingDepositAmount > 0)
+      const depositRes = await apiRequest('/bookings/public/deposit', {
+        method: 'POST',
+        body: {
+          code: depCode,
+          phone: depPhone,
+          amount: 900000,
+          method: 4,
+          transactionRef: 'E2E-QR-001',
+        },
+      });
+      assert.equal(depositRes.status, 200);
+      assert.equal(depositRes.data?.paidAmount, 0);
+      assert.equal(depositRes.data?.pendingDepositAmount, 900000);
+
+      // Chặn tự hủy online khi đang có giao dịch cọc chờ xác minh
+      const blockedCancel = await apiRequest('/bookings/public/cancel', {
+        method: 'POST',
+        body: { code: depCode, phone: depPhone },
+      });
+      assert.equal(blockedCancel.status, 400);
+
+      // Lễ tân xem Folio -> lấy paymentId -> Verify -> tự động Confirm (status = 2) & paidAmount = 900000
+      const folioBefore = await apiRequest(`/bookings/${depBookingId}/folio`, { token: managerToken });
+      assert.equal(folioBefore.status, 200);
+      assert.equal(folioBefore.data?.payments?.length, 1);
+      const paymentId = folioBefore.data.payments[0].id;
+      assert.equal(folioBefore.data.payments[0].status, 2); // PendingVerification
+
+      const verifyRes = await apiRequest(`/bookings/${depBookingId}/payments/${paymentId}/verify`, {
+        method: 'PUT',
+        token: managerToken,
+      });
+      assert.equal(verifyRes.status, 204);
+
+      const folioAfter = await apiRequest(`/bookings/${depBookingId}/folio`, { token: managerToken });
+      assert.equal(folioAfter.status, 200);
+      assert.equal(folioAfter.data?.status, 2); // Confirmed
+      assert.equal(folioAfter.data?.paidAmount, 900000);
+      assert.equal(folioAfter.data?.pendingDepositAmount, 0);
+
+      // Dọn đơn test để xóa phòng cuối bài test
+      await apiRequest(`/bookings/${depBookingId}/cancel`, {
+        method: 'PUT',
+        token: managerToken,
+      });
     });
   } finally {
     if (createdRoomId && managerToken) {

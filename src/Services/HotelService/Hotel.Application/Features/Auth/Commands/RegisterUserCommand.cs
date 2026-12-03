@@ -11,11 +11,11 @@ namespace Hotel.Application.Features.Auth.Commands
         string Password,
         string FullName,
         string Role) : IRequest<Guid>;
-    public class RegisterUserCommandHandle : IRequestHandler<RegisterUserCommand, Guid>
+    public class RegisterUserCommandHandler : IRequestHandler<RegisterUserCommand, Guid>
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IPasswordHasher _passwordHasher;
-        public RegisterUserCommandHandle(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+        public RegisterUserCommandHandler(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
         {
             _unitOfWork = unitOfWork;
             _passwordHasher = passwordHasher;

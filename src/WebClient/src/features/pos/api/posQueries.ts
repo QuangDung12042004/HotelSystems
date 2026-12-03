@@ -3,6 +3,7 @@ import { axiosClient } from '../../../api/axiosClient';
 import { useAppDispatch } from '../../../store';
 import { pushToast } from '../../../store/uiSlice';
 import { PUBLIC_POS_MENU_KEY } from '../../guest/api/guestQueries';
+import { BOOKING_FOLIO_KEY, BOOKINGS_KEY } from '../../bookings/api/bookingQueries';
 import { ROOM_RACK_KEY } from '../../rooms/api/roomQueries';
 import {
   CreateMenuItemPayload,
@@ -107,8 +108,12 @@ export const useCreatePosOrderMutation = () => {
 
       if (variables.paymentMethod === PosPaymentMethod.ChargeToRoom) {
         queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+        queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+        queryClient.invalidateQueries({ queryKey: BOOKING_FOLIO_KEY });
         window.setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+          queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+          queryClient.invalidateQueries({ queryKey: BOOKING_FOLIO_KEY });
         }, 1200);
       }
 
@@ -127,7 +132,7 @@ export const useCreatePosOrderMutation = () => {
             title: `Đã tạo đơn ${data.orderCode}`,
             description:
               variables.paymentMethod === PosPaymentMethod.ChargeToRoom
-                ? `Đã gửi yêu cầu treo bill ${variables.roomNumber ? `P.${variables.roomNumber}` : 'vào phòng'} qua RabbitMQ.`
+                ? `Đã đồng bộ phí treo bill ${variables.roomNumber ? `P.${variables.roomNumber}` : 'vào phòng'} sang HotelService.`
                 : 'Đơn thanh toán tiền mặt đã được ghi nhận và chuyển xuống bếp.',
           })
         );
@@ -383,14 +388,18 @@ export const useRetrySyncOrderMutation = () => {
       queryClient.invalidateQueries({ queryKey: POS_ORDERS_KEY });
       queryClient.invalidateQueries({ queryKey: POS_SUMMARY_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_FOLIO_KEY });
       window.setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+        queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+        queryClient.invalidateQueries({ queryKey: BOOKING_FOLIO_KEY });
       }, 1200);
       dispatch(
         pushToast({
           variant: 'success',
           title: `Đồng bộ lại ${vars.orderCode} thành công`,
-          description: 'Sự kiện đã được đẩy lên RabbitMQ sang HotelService.',
+          description: 'Phí dịch vụ đã được ghi nhận vào Folio phòng trên HotelService.',
         })
       );
     },
@@ -398,7 +407,52 @@ export const useRetrySyncOrderMutation = () => {
       dispatch(
         pushToast({
           variant: 'error',
-          title: 'Gửi lại RabbitMQ thất bại',
+          title: 'Đồng bộ đơn POS thất bại',
+          description: err.message,
+        })
+      );
+    },
+  });
+};
+
+export const useRetryAllFailedPosOrdersMutation = () => {
+  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async () => {
+      const response = await axiosClient.post<{
+        total: number;
+        succeeded: number;
+        failed: number;
+      }>('/pos/orders/retry-failed');
+      return response.data;
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: POS_ORDERS_KEY });
+      queryClient.invalidateQueries({ queryKey: POS_SUMMARY_KEY });
+      queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_FOLIO_KEY });
+      dispatch(
+        pushToast({
+          variant: res.failed > 0 ? 'warning' : 'success',
+          title:
+            res.total === 0
+              ? 'Không còn đơn nào lỗi đồng bộ'
+              : `Đã đồng bộ ${res.succeeded}/${res.total} đơn sang phòng`,
+          description:
+            res.failed > 0
+              ? `Vẫn còn ${res.failed} đơn chưa gửi được. Vui lòng kiểm tra trạng thái Checked-In của phòng.`
+              : 'Tất cả khoản phí nhà hàng đã cập nhật vào hóa đơn phòng.',
+        })
+      );
+    },
+    onError: (err: Error) => {
+      dispatch(
+        pushToast({
+          variant: 'error',
+          title: 'Đồng bộ hàng loạt thất bại',
           description: err.message,
         })
       );

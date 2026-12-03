@@ -109,6 +109,39 @@ test('guestSlice: preview/booking modals and receipt persistence', () => {
 
   state = reducer(state, guestSliceMod.removeGuestBookingReceipt('BK-TEST-01'));
   assert.equal(state.myBookings.length, 0);
+
+  // Guest Account login/logout & VietQR payment update
+  state = reducer(state, guestSliceMod.openGuestAuthModal());
+  assert.equal(state.isGuestAuthModalOpen, true);
+
+  state = reducer(
+    state,
+    guestSliceMod.setGuestAccount({
+      guestId: 'guest-01',
+      fullName: 'Lương Quang Dũng',
+      phone: '0865274818',
+      email: 'dung@example.com',
+      isVip: true,
+      accessToken: 'guest.jwt.token',
+    })
+  );
+  assert.equal(state.isGuestAuthModalOpen, false);
+  assert.equal(state.guestAccount?.phone, '0865274818');
+
+  state = reducer(state, guestSliceMod.addGuestBookingReceipt(receipt));
+  state = reducer(
+    state,
+    guestSliceMod.updateGuestBookingReceiptPayment({
+      bookingId: 'BK-TEST-01',
+      paidAmount: 750000,
+      balanceDue: 1750000,
+    })
+  );
+  assert.equal(state.myBookings[0].paidAmount, 750000);
+  assert.equal(state.myBookings[0].balanceDue, 1750000);
+
+  state = reducer(state, guestSliceMod.logoutGuestAccount());
+  assert.equal(state.guestAccount, null);
 });
 
 test('getRoomVisualProfile maps VIP/Suite and Deluxe rooms to Forest Sanctuary assets', () => {
@@ -119,6 +152,32 @@ test('getRoomVisualProfile maps VIP/Suite and Deluxe rooms to Forest Sanctuary a
   const deluxeProfile = guestTypesMod.getRoomVisualProfile('DLX', 'Deluxe Forest View');
   assert.equal(deluxeProfile.image, '/images/forest-deluxe.jpg');
   assert.equal(deluxeProfile.areaSqm, 42);
+});
+
+test('5 floors x 10 room types = 50 rooms with 10 distinct photos and views', () => {
+  const rooms = guestTypesMod.FALLBACK_PUBLIC_ROOMS;
+  assert.equal(rooms.length, 50);
+
+  const floors = new Set(rooms.map((r) => r.floor));
+  assert.deepEqual([...floors].sort((a, b) => a - b), [1, 2, 3, 4, 5]);
+
+  const typeMap = new Map();
+  for (const r of rooms) {
+    if (!typeMap.has(r.roomTypeCode)) {
+      typeMap.set(r.roomTypeCode, r.roomTypeName);
+    }
+  }
+  assert.equal(typeMap.size, 10);
+
+  const uniqueImages = new Set();
+  const uniqueViews = new Set();
+  for (const [code, name] of typeMap.entries()) {
+    const visual = guestTypesMod.getRoomVisualProfile(code, name);
+    uniqueImages.add(visual.image);
+    uniqueViews.add(visual.viewLabel);
+  }
+  assert.equal(uniqueImages.size, 10);
+  assert.equal(uniqueViews.size, 10);
 });
 
 test('cancelPublicBooking trims payload, posts to /bookings/public/cancel, and returns Cancelled state', async () => {

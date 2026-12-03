@@ -7,6 +7,7 @@ import {
 import { RoomStatus } from '../../rooms/types/room.types';
 import { getRoomVisualProfile } from '../types/guest.types';
 import { formatVnd } from '../../../utils/format';
+import { ModalPortal } from '../../../components/ModalPortal';
 import {
   ArrowRightIcon,
   BedIcon,
@@ -26,8 +27,9 @@ export const GuestRoomPreviewModal: React.FC = () => {
   const isBookable = room.roomStatus !== RoomStatus.Maintenance;
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-50 bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[70] bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={() => dispatch(closeGuestRoomPreview())}
     >
       <div
@@ -152,5 +154,6 @@ export const GuestRoomPreviewModal: React.FC = () => {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

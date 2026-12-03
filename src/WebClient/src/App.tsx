@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { useQueryState, parseAsInteger, parseAsString } from 'nuqs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppDispatch, useAppSelector } from './store';
-import { logout } from './store/authSlice';
+import { logout, setCredentials, StaffUser } from './store/authSlice';
 import { pushToast, setDefaultRoomTypeId } from './store/uiSlice';
 import { ToastContainer } from './components/ToastContainer';
 import { AppShell } from './components/AppShell';
@@ -22,9 +22,12 @@ import { RoomTable } from './features/rooms/components/RoomTable';
 import { RoomDetailDrawer } from './features/rooms/components/RoomDetailDrawer';
 import { RoomTypesView } from './features/rooms/components/RoomTypesView';
 import { BookingsWorkspaceView } from './features/bookings/BookingsWorkspaceView';
+import { GuestsWorkspaceView } from './features/guests/GuestsWorkspaceView';
 import { PosWorkspaceView } from './features/pos/PosWorkspaceView';
 import { StaffWorkspaceView } from './features/staff/StaffWorkspaceView';
 import { ReportsWorkspaceView } from './features/reports/ReportsWorkspaceView';
+import { ActiveStaysWorkspaceView } from './features/stays/ActiveStaysWorkspaceView';
+import { setActiveSection } from './store/uiSlice';
 import { CreateRoomModal } from './features/rooms/components/CreateRoomModal';
 import { CreateRoomTypeModal } from './features/rooms/components/CreateRoomTypeModal';
 import { CheckInModal } from './features/rooms/components/CheckInModal';
@@ -39,7 +42,7 @@ export const App: React.FC = () => {
   // Chuyển đổi mượt giữa Website Khách hàng (mặc định) và Cổng quản trị nhân viên (?portal=staff) qua nuqs
   const [portal, setPortal] = useQueryState('portal', parseAsString);
 
-  // Lắng nghe sự kiện hết hạn Token (401) từ axiosClient để tự động đăng xuất
+  // Lắng nghe sự kiện hết hạn Token (401) & sự kiện Refresh Token tự động từ axiosClient
   useEffect(() => {
     const handleUnauthorized = () => {
       dispatch(logout());
@@ -52,8 +55,18 @@ export const App: React.FC = () => {
         })
       );
     };
+    const handleTokenRefreshed = (evt: Event) => {
+      const refreshedUser = (evt as CustomEvent<StaffUser>).detail;
+      if (refreshedUser?.accessToken) {
+        dispatch(setCredentials(refreshedUser));
+      }
+    };
     window.addEventListener('asa-unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('asa-unauthorized', handleUnauthorized);
+    window.addEventListener('asa-token-refreshed', handleTokenRefreshed);
+    return () => {
+      window.removeEventListener('asa-unauthorized', handleUnauthorized);
+      window.removeEventListener('asa-token-refreshed', handleTokenRefreshed);
+    };
   }, [dispatch, queryClient]);
 
   const isStaffPortal = portal === 'staff';
@@ -210,8 +223,12 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
     >
       {activeSection === 'room-types' ? (
         <RoomTypesView roomTypes={roomTypes} allRooms={allRooms} />
+      ) : activeSection === 'active-stays' ? (
+        <ActiveStaysWorkspaceView allRooms={allRooms} />
       ) : activeSection === 'bookings' ? (
-        <BookingsWorkspaceView />
+        <BookingsWorkspaceView allRooms={allRooms} />
+      ) : activeSection === 'guests' ? (
+        <GuestsWorkspaceView />
       ) : activeSection === 'pos' ? (
         <PosWorkspaceView allRooms={allRooms} />
       ) : activeSection === 'staff' ? (
@@ -222,6 +239,24 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
         <div className="animate-fade-up">
           {/* Interactive Status KPI Strip */}
           <RoomStatsBar allRooms={allRooms} isLoading={allRoomsQuery.isLoading} />
+
+          {occupiedCount > 0 && (
+            <div className="mb-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-emerald-950">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>
+                  Hiện có <strong>{occupiedCount} phòng đang hoạt động</strong> (đang có khách lưu trú &amp; phát sinh hóa đơn).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => dispatch(setActiveSection('active-stays'))}
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition"
+              >
+                Mở bảng Thanh toán &amp; Trả phòng nhanh →
+              </button>
+            </div>
+          )}
 
           {/* URL-Synced Filter Toolbar (nuqs) */}
           <RoomFilter
@@ -366,7 +401,7 @@ const AuthenticatedWorkspace: React.FC<{ onBackToGuest: () => void }> = ({
       <CreateRoomTypeModal />
       <CheckInModal />
       <CheckOutModal />
-      <RoomDetailDrawer roomTypes={roomTypes} />
+      <RoomDetailDrawer roomTypes={roomTypes} allRooms={allRooms} />
       <RegisterStaffModal />
     </AppShell>
   );

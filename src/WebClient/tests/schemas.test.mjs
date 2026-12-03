@@ -5,6 +5,7 @@ import {
   createRoomSchema,
   createRoomTypeSchema,
   checkInSchema,
+  checkInIdentitySchema,
   checkOutSchema,
 } from '../src/features/rooms/schemas/roomSchemas.ts';
 import { guestBookingSchema } from '../src/features/guest/schemas/guestBookingSchema.ts';
@@ -114,6 +115,21 @@ test('checkInSchema & checkOutSchema validate phone, stay dates and POS charges'
   const validOut = await checkOutSchema.validate({ additionalPosCharges: 0 });
   assert.equal(validOut.additionalPosCharges, 0);
   await assert.rejects(() => checkOutSchema.validate({ additionalPosCharges: -5000 }));
+
+  const validIdentity = await checkInIdentitySchema.validate({
+    identityType: 1,
+    identityNumber: ' 079204001234 ',
+    nationality: ' VN ',
+  });
+  assert.equal(validIdentity.identityNumber, '079204001234');
+
+  await assert.rejects(() =>
+    checkInIdentitySchema.validate({
+      identityType: 1,
+      identityNumber: '12',
+      nationality: 'VN',
+    })
+  );
 });
 
 test('guestBookingSchema validates customer booking payload accurately', async () => {
@@ -124,9 +140,23 @@ test('guestBookingSchema validates customer booking payload accurately', async (
     checkInDate: '2026-12-10',
     checkOutDate: '2026-12-12',
     guests: 2,
+    children: 1,
     specialRequests: 'Phòng tầng cao',
   });
   assert.equal(valid.guests, 2);
+  assert.equal(valid.children, 1);
+
+  await assert.rejects(() =>
+    guestBookingSchema.validate({
+      guestName: 'Trần Thảo Vy',
+      guestPhone: '0987654321',
+      guestEmail: 'vy@example.com',
+      checkInDate: '2026-12-10',
+      checkOutDate: '2026-12-12',
+      guests: 2,
+      children: -1,
+    })
+  );
 
   await assert.rejects(() =>
     guestBookingSchema.validate({

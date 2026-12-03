@@ -1,7 +1,7 @@
-﻿using Hotel.Domain.Entities;
+﻿using Hotel.Application.Common.Exceptions;
 using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
-using Hotel.Infrastructure.Persistence.Repositories;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -11,18 +11,31 @@ namespace Hotel.Infrastructure.Persistence
     {
         private readonly HotelDbContext _context;
         private IDbContextTransaction? _currentTransaction;
-        private IBookingRepository? _bookings;
-        private IRoomRepository? _rooms;
-        private IGenericRepository<RoomType>? _roomTypes;
-        private IUserRepository? _users;
-        public UnitOfWork(HotelDbContext context)
+
+        public UnitOfWork(
+            HotelDbContext context,
+            IRoomTypeRepository roomTypes,
+            IBookingRepository bookings,
+            IGuestRepository guests,
+            IRoomRepository rooms,
+            IUserRepository users,
+            IRefreshTokenRepository refreshTokens)
         {
             _context = context;
+            RoomTypes = roomTypes;
+            Bookings = bookings;
+            Guests = guests;
+            Rooms = rooms;
+            Users = users;
+            RefreshTokens = refreshTokens;
         }
-        public IGenericRepository<RoomType> RoomTypes => _roomTypes ??= new GenericRepository<RoomType>(_context);
-        public IBookingRepository Bookings => _bookings ??= new BookingRepository(_context);
-        public IRoomRepository Rooms => _rooms ??= new RoomRepository(_context);
-        public IUserRepository Users => _users ??= new UserRepository(_context);
+
+        public IRoomTypeRepository RoomTypes { get; }
+        public IBookingRepository Bookings { get; }
+        public IGuestRepository Guests { get; }
+        public IRoomRepository Rooms { get; }
+        public IUserRepository Users { get; }
+        public IRefreshTokenRepository RefreshTokens { get; }
 
         public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -32,11 +45,56 @@ namespace Hotel.Infrastructure.Persistence
             }
             catch (DbUpdateConcurrencyException ex)
             {
+                // Detach các bản ghi xung đột để luồng batch (như NoShow Worker) không bị kẹt ở lần SaveChanges kế tiếp
+                foreach (var entry in ex.Entries)
+                {
+                    entry.State = EntityState.Detached;
+                }
+
                 throw new ConcurrencyException(
                     "Dữ liệu phòng hoặc đơn đặt phòng vừa được một nhân viên khác cập nhật trước đó. Vui lòng tải lại màn hình và thử lại.",
                     ex);
             }
+            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex, out SqlException? sqlEx))
+            {
+                throw new ConflictException(BuildUniqueViolationMessage(sqlEx!), ex);
+            }
         }
+
+        private static bool IsUniqueConstraintViolation(DbUpdateException ex, out SqlException? sqlEx)
+        {
+            for (Exception? current = ex.InnerException; current is not null; current = current.InnerException)
+            {
+                if (current is SqlException sql && (sql.Number == 2601 || sql.Number == 2627))
+                {
+                    sqlEx = sql;
+                    return true;
+                }
+            }
+
+            sqlEx = null;
+            return false;
+        }
+
+        private static string BuildUniqueViolationMessage(SqlException sqlEx)
+        {
+            string msg = sqlEx.Message;
+            if (msg.Contains("IX_Rooms_RoomNumber", StringComparison.OrdinalIgnoreCase))
+                return "Số phòng đã tồn tại trong khách sạn.";
+            if (msg.Contains("IX_RoomTypes_Code", StringComparison.OrdinalIgnoreCase))
+                return "Mã hạng phòng đã tồn tại trong hệ thống.";
+            if (msg.Contains("IX_Guests_Phone", StringComparison.OrdinalIgnoreCase))
+                return "Số điện thoại khách hàng đã tồn tại trong hệ thống.";
+            if (msg.Contains("IX_Guests_IdentityNumber", StringComparison.OrdinalIgnoreCase))
+                return "Số CCCD/Hộ chiếu đã được đăng ký cho khách hàng khác.";
+            if (msg.Contains("IX_Users_UserName", StringComparison.OrdinalIgnoreCase))
+                return "Tên đăng nhập đã tồn tại trong hệ thống.";
+            if (msg.Contains("IX_Bookings_BookingCode", StringComparison.OrdinalIgnoreCase))
+                return "Mã đơn đặt phòng bị trùng lặp, vui lòng thử lại.";
+
+            return "Dữ liệu bị trùng lặp với bản ghi đã tồn tại trong hệ thống.";
+        }
+
         public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
         {
             if (_currentTransaction != null)
@@ -45,13 +103,11 @@ namespace Hotel.Infrastructure.Persistence
             }
             _currentTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         }
+
         public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
         {
             try
             {
-                // Gọi qua hàm SaveChangesAsync nội bộ ở trên để luôn bắt được DbUpdateConcurrencyException
-                await SaveChangesAsync(cancellationToken);
-
                 if (_currentTransaction is not null)
                 {
                     await _currentTransaction.CommitAsync(cancellationToken);
@@ -71,6 +127,7 @@ namespace Hotel.Infrastructure.Persistence
                 }
             }
         }
+
         public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
         {
             try
@@ -96,7 +153,5 @@ namespace Hotel.Infrastructure.Persistence
             _context.Dispose();
             GC.SuppressFinalize(this);
         }
-
-
     }
 }

@@ -14,6 +14,13 @@ test('Forest Sanctuary visual assets exist and are non-empty', () => {
     'forest-deluxe.jpg',
     'forest-suite.jpg',
     'forest-pool.jpg',
+    'room-suite.jpg',
+    'room-garden.jpg',
+    'room-stream.jpg',
+    'room-valley.jpg',
+    'room-zen.jpg',
+    'room-family.jpg',
+    'room-villa.jpg',
   ];
 
   for (const filename of requiredImages) {

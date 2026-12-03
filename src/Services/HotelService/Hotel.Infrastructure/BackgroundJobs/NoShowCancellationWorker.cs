@@ -1,6 +1,5 @@
-using Hotel.Domain.Enums;
-using Hotel.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Hotel.Application.Features.Bookings.Commands;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -8,7 +7,8 @@ using Microsoft.Extensions.Logging;
 namespace Hotel.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Tự động hủy các đơn đặt phòng (Confirmed) quá hạn nhận phòng 3 tiếng (bao gồm thời gian gia hạn nếu có).
+/// Định kỳ kích hoạt CancelExpiredNoShowBookingsCommand để tự động chuyển sang NoShow
+/// các đơn Pending/Confirmed quá hạn giữ phòng mà chưa cọc hoặc chưa có giao dịch cọc chờ xác minh.
 /// </summary>
 public class NoShowCancellationWorker : BackgroundService
 {
@@ -48,24 +48,12 @@ public class NoShowCancellationWorker : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<HotelDbContext>();
-            DateTime nowUtc = DateTime.UtcNow;
-
-            var expired = await db.Bookings
-                .Where(b => b.Status == BookingStatus.Confirmed && b.CheckInDeadlineUtc <= nowUtc)
-                .ToListAsync(ct);
-
-            if (expired.Count == 0) return;
-
-            foreach (var booking in expired)
+            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            int cancelledCount = await sender.Send(new CancelExpiredNoShowBookingsCommand(), ct);
+            if (cancelledCount > 0)
             {
-                booking.CancelAsNoShow();
-                _logger.LogInformation(
-                    "Đã tự động hủy đơn quá hạn nhận phòng (No-show): {BookingCode} (Hạn: {Deadline:yyyy-MM-dd HH:mm} UTC).",
-                    booking.BookingCode, booking.CheckInDeadlineUtc);
+                _logger.LogInformation("NoShowCancellationWorker đã xử lý {Count} đơn quá hạn giữ phòng.", cancelledCount);
             }
-
-            await db.SaveChangesAsync(ct);
         }
         catch (OperationCanceledException)
         {
@@ -73,7 +61,7 @@ public class NoShowCancellationWorker : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Lỗi khi kiểm tra tự hủy đơn quá hạn nhận phòng (No-show).");
+            _logger.LogError(ex, "Lỗi khi kiểm tra tự chuyển No-show đơn quá hạn nhận phòng.");
         }
     }
 }

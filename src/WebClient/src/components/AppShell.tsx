@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { axiosClient } from '../api/axiosClient';
 import { useAppDispatch, useAppSelector } from '../store';
 import { getRoleBadgeStyle, isAdminOrManager, logout } from '../store/authSlice';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../store/uiSlice';
 import { ROOM_RACK_KEY, ROOM_TYPES_KEY } from '../features/rooms/api/roomQueries';
 import { BOOKINGS_KEY } from '../features/bookings/api/bookingQueries';
+import { GUESTS_CRM_KEY } from '../features/guests/api/guestCrmQueries';
 import {
   POS_ALL_MENU_KEY,
   POS_MENU_KEY,
@@ -21,6 +23,7 @@ import {
 } from '../features/pos/api/posQueries';
 import { STAFF_USERS_KEY } from '../features/staff/api/staffQueries';
 import { REVENUE_REPORT_KEY } from '../features/reports/api/reportQueries';
+import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { formatFullHeaderDate, getInitials } from '../utils/format';
 import {
   BedIcon,
@@ -31,12 +34,14 @@ import {
   CoffeeIcon,
   GlobeIcon,
   HotelIcon,
+  KeyIcon,
   LayersIcon,
   LogOutIcon,
   MenuIcon,
   PlusIcon,
   ReceiptIcon,
   RefreshIcon,
+  ShieldIcon,
   UserPlusIcon,
   UsersIcon,
 } from './Icons';
@@ -65,17 +70,24 @@ export const AppShell: React.FC<AppShellProps> = ({
     (state) => state.ui
   );
 
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+
   const canManage = isAdminOrManager(user?.role);
   const roleBadge = getRoleBadgeStyle(user?.role);
 
   const handleLogout = () => {
+    const refreshToken = user?.refreshToken;
+    // Gửi yêu cầu thu hồi Refresh Token trên máy chủ (best-effort)
+    void axiosClient.post('/auth/logout', { refreshToken: refreshToken ?? null }).catch(() => {
+      // ignore network error on logout
+    });
     dispatch(logout());
     queryClient.clear();
     dispatch(
       pushToast({
         variant: 'info',
         title: 'Đã đăng xuất khỏi hệ thống',
-        description: 'Hẹn gặp lại bạn ở ca làm việc tiếp theo.',
+        description: 'Phiên đăng nhập đã được thu hồi an toàn. Hẹn gặp lại bạn!',
       })
     );
   };
@@ -84,6 +96,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
     queryClient.invalidateQueries({ queryKey: ROOM_TYPES_KEY });
     queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+    queryClient.invalidateQueries({ queryKey: GUESTS_CRM_KEY });
     queryClient.invalidateQueries({ queryKey: POS_MENU_KEY });
     queryClient.invalidateQueries({ queryKey: POS_ALL_MENU_KEY });
     queryClient.invalidateQueries({ queryKey: POS_ORDERS_KEY });
@@ -157,6 +170,31 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <button
           type="button"
+          onClick={() => dispatch(setActiveSection('active-stays'))}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+            activeSection === 'active-stays'
+              ? 'bg-gradient-to-r from-emerald-500/25 to-emerald-500/5 text-emerald-200 ring-1 ring-emerald-500/40'
+              : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+          }`}
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <ReceiptIcon
+              size={18}
+              className={
+                activeSection === 'active-stays' ? 'text-emerald-400 shrink-0' : 'shrink-0'
+              }
+            />
+            {!sidebarCollapsed && <span className="truncate">Phòng đang hoạt động</span>}
+          </span>
+          {!sidebarCollapsed && occupiedRooms > 0 && (
+            <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 font-mono text-[11px] font-bold tabular-nums">
+              {occupiedRooms}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => dispatch(setActiveSection('bookings'))}
           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
             activeSection === 'bookings'
@@ -170,6 +208,24 @@ export const AppShell: React.FC<AppShellProps> = ({
           />
           {!sidebarCollapsed && <span className="truncate">Đặt phòng</span>}
         </button>
+
+        {(user?.role || '').toLowerCase() !== 'cashier' && (
+          <button
+            type="button"
+            onClick={() => dispatch(setActiveSection('guests'))}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              activeSection === 'guests'
+                ? 'bg-gradient-to-r from-champagne-500/20 to-champagne-500/5 text-champagne-200 ring-1 ring-champagne-500/30'
+                : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+            }`}
+          >
+            <ShieldIcon
+              size={18}
+              className={activeSection === 'guests' ? 'text-champagne-400 shrink-0' : 'shrink-0'}
+            />
+            {!sidebarCollapsed && <span className="truncate">Khách lưu trú (CRM)</span>}
+          </button>
+        )}
 
         <button
           type="button"
@@ -329,15 +385,26 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           )}
           {!sidebarCollapsed && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Đăng xuất"
-              aria-label="Đăng xuất"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0"
-            >
-              <LogOutIcon size={16} />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsChangePasswordOpen(true)}
+                title="Đổi mật khẩu"
+                aria-label="Đổi mật khẩu"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-champagne-300 hover:bg-white/10 transition"
+              >
+                <KeyIcon size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
+              >
+                <LogOutIcon size={16} />
+              </button>
+            </div>
           )}
         </div>
         {sidebarCollapsed && (
@@ -400,8 +467,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <h1 className="text-base sm:text-lg font-bold text-obsidian-900 tracking-tight truncate">
                   {activeSection === 'rack'
                     ? 'Sơ Đồ Phòng Lễ Tân'
+                    : activeSection === 'active-stays'
+                    ? 'Phòng Đang Hoạt Động & Thanh Toán'
                     : activeSection === 'bookings'
                     ? 'Quản Lý Đơn Đặt Phòng'
+                    : activeSection === 'guests'
+                    ? 'Hồ Sơ Khách Lưu Trú (CRM)'
                     : activeSection === 'room-types'
                     ? 'Danh Mục Hạng Phòng & Biểu Giá'
                     : activeSection === 'pos'
@@ -471,6 +542,11 @@ export const AppShell: React.FC<AppShellProps> = ({
           {children}
         </main>
       </div>
+
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+      />
     </div>
   );
 };

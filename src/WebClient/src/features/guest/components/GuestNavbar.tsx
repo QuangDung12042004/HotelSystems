@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../store';
-import { openMyBookingsDrawer } from '../../../store/guestSlice';
+import {
+  logoutGuestAccount,
+  openGuestAuthModal,
+  openMyBookingsDrawer,
+} from '../../../store/guestSlice';
 import {
   BookmarkIcon,
   CloseIcon,
   HotelIcon,
+  LogOutIcon,
   MenuIcon,
   ShieldIcon,
+  StarIcon,
+  UsersIcon,
 } from '../../../components/Icons';
 
 interface GuestNavbarProps {
@@ -18,6 +25,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const myBookingsCount = useAppSelector((state) => state.guest.myBookings.length);
+  const guestAccount = useAppSelector((state) => state.guest.guestAccount);
   const staffUser = useAppSelector((state) => state.auth.user);
 
   useEffect(() => {
@@ -45,7 +53,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
     >
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-[76px] flex items-center justify-between gap-4">
         {/* Brand Monogram */}
-        <a href="#top" className="flex items-center gap-3 group">
+        <a href="#top" className="flex items-center gap-3 group shrink-0">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-champagne-400 to-champagne-600 text-forest-950 flex items-center justify-center shadow-gold-glow transition group-hover:scale-105">
             <HotelIcon size={20} strokeWidth={2} />
           </div>
@@ -64,7 +72,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
         </a>
 
         {/* Center Nav Links */}
-        <nav className="hidden lg:flex items-center gap-8">
+        <nav className="hidden lg:flex items-center gap-7">
           {navLinks.map((link) => (
             <a
               key={link.href}
@@ -81,7 +89,43 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-2">
+          {/* Guest Account Login / Member Pill */}
+          {guestAccount ? (
+            <div className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-champagne-400/45 bg-champagne-500/15 px-2.5 py-1.5 backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => dispatch(openMyBookingsDrawer())}
+                className="inline-flex items-center gap-1.5 text-xs font-bold hover:opacity-80 transition"
+                title="Xem đơn đặt phòng & hạng thành viên của bạn"
+              >
+                {guestAccount.isVip && <StarIcon size={13} className="text-champagne-400" />}
+                <span className="max-w-[110px] truncate">{guestAccount.fullName}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch(logoutGuestAccount())}
+                title="Đăng xuất tài khoản khách hàng"
+                className="p-1 rounded-lg opacity-70 hover:opacity-100 hover:text-rose-400 transition"
+              >
+                <LogOutIcon size={13} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => dispatch(openGuestAuthModal())}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                scrolled
+                  ? 'border border-champagne-400/50 bg-champagne-100/60 text-obsidian-900 hover:bg-champagne-200/70'
+                  : 'border border-champagne-300/35 bg-champagne-500/15 text-champagne-200 hover:bg-champagne-500/25 backdrop-blur-sm'
+              }`}
+            >
+              <UsersIcon size={14} />
+              <span>Đăng nhập</span>
+            </button>
+          )}
+
           {/* My Bookings Drawer Trigger */}
           <button
             type="button"
@@ -105,7 +149,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
           <button
             type="button"
             onClick={onOpenStaffPortal}
-            className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
               scrolled
                 ? 'border border-obsidian-900/15 bg-white text-obsidian-900 hover:bg-obsidian-900 hover:text-white'
                 : 'border border-white/25 bg-obsidian-950/45 text-white hover:bg-white hover:text-obsidian-950 backdrop-blur-sm'
@@ -118,7 +162,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
           {/* Primary Book Now CTA */}
           <a
             href="#rooms"
-            className="hidden md:inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-champagne-500 hover:bg-champagne-400 text-obsidian-950 text-xs font-bold shadow-gold-glow transition"
+            className="hidden xl:inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-champagne-500 hover:bg-champagne-400 text-obsidian-950 text-xs font-bold shadow-gold-glow transition"
           >
             Đặt phòng ngay
           </a>
@@ -153,6 +197,34 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
             </a>
           ))}
           <div className="pt-2 border-t border-ivory-200 flex flex-col gap-2">
+            {guestAccount ? (
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-champagne-100/50 text-xs font-bold text-obsidian-900">
+                <span>Thành viên: {guestAccount.fullName}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch(logoutGuestAccount());
+                    setMobileOpen(false);
+                  }}
+                  className="text-rose-600 font-semibold"
+                >
+                  Đăng xuất
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  dispatch(openGuestAuthModal());
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-champagne-500 text-obsidian-950 text-sm font-bold flex items-center justify-center gap-2"
+              >
+                <UsersIcon size={15} />
+                Đăng nhập / Đăng ký Khách hàng
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {

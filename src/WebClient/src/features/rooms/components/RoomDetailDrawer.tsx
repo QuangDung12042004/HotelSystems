@@ -6,7 +6,19 @@ import {
   openCheckInModal,
   openCheckOutModal,
 } from '../../../store/uiSlice';
-import { ROOM_STATUS_META, RoomStatus, RoomTypeOption } from '../types/room.types';
+import {
+  ROOM_STATUS_META,
+  RoomRackItem,
+  RoomStatus,
+  RoomTypeOption,
+} from '../types/room.types';
+import { BookingStatus } from '../../bookings/types/booking.types';
+import { BookingFolioModal } from '../../bookings/components/BookingFolioModal';
+import { ModalPortal } from '../../../components/ModalPortal';
+import {
+  StayOperationsModal,
+  StayOperationTarget,
+} from '../../bookings/components/StayOperationsModal';
 import {
   useCleanRoomMutation,
   useDeleteRoomMutation,
@@ -26,6 +38,7 @@ import {
   CloseIcon,
   LogInIcon,
   LogOutIcon,
+  ReceiptIcon,
   SlidersIcon,
   SparklesIcon,
   SpinnerIcon,
@@ -36,9 +49,13 @@ import {
 
 interface RoomDetailDrawerProps {
   roomTypes: RoomTypeOption[];
+  allRooms?: RoomRackItem[];
 }
 
-export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes }) => {
+export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
+  roomTypes,
+  allRooms = [],
+}) => {
   const dispatch = useAppDispatch();
   const room = useAppSelector((state) => state.ui.selectedRoomDetail);
   const user = useAppSelector((state) => state.auth.user);
@@ -52,6 +69,8 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes })
   const [editRoomTypeId, setEditRoomTypeId] = useState('');
   const [editFloor, setEditFloor] = useState(1);
   const [editPrice, setEditPrice] = useState(0);
+  const [folioBookingId, setFolioBookingId] = useState<string | null>(null);
+  const [stayOpTarget, setStayOpTarget] = useState<StayOperationTarget | null>(null);
 
   useEffect(() => {
     if (room) {
@@ -105,8 +124,9 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes })
   };
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-50 bg-obsidian-950/50 backdrop-blur-sm flex justify-end"
+      className="fixed inset-0 z-[70] bg-obsidian-950/50 backdrop-blur-sm flex justify-end"
       onClick={() => dispatch(closeRoomDetail())}
     >
       <div
@@ -353,6 +373,45 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes })
             </div>
           )}
 
+          {/* Occupied Stay Operations (Folio / Change Room / Extend Stay / Early Check-Out) */}
+          {canOperate && room.roomStatus === RoomStatus.Occupied && room.currentBookingId && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Nghiệp vụ trong kỳ lưu trú
+              </h4>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFolioBookingId(room.currentBookingId)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-ivory-300 bg-white hover:bg-obsidian-900 hover:text-white text-obsidian-900 text-xs font-semibold transition"
+                >
+                  <ReceiptIcon size={14} />
+                  Sổ cái Folio
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStayOpTarget({
+                      bookingId: room.currentBookingId!,
+                      bookingCode: room.currentBookingCode || '',
+                      roomId: room.roomId,
+                      roomNumber: room.roomNumber,
+                      guestName: room.currentGuestName || 'Khách lưu trú',
+                      status: BookingStatus.CheckedIn,
+                      checkInDate: room.checkInDate || new Date().toISOString(),
+                      checkOutDate: room.checkOutDate || new Date().toISOString(),
+                      pricePerNight: room.basePricePerNight,
+                    })
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-champagne-400/60 bg-champagne-100/40 hover:bg-champagne-200/70 text-obsidian-900 text-xs font-semibold transition"
+                >
+                  <SlidersIcon size={14} />
+                  Đổi / Gia hạn
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Maintenance & Admin Operations */}
           {(canOperate || canManage) && room.roomStatus !== RoomStatus.Occupied && (
             <div className="space-y-2">
@@ -503,6 +562,19 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({ roomTypes })
           </button>
         </div>
       </div>
+
+      <BookingFolioModal
+        bookingId={folioBookingId}
+        onClose={() => setFolioBookingId(null)}
+      />
+
+      <StayOperationsModal
+        target={stayOpTarget}
+        allRooms={allRooms}
+        onClose={() => setStayOpTarget(null)}
+        onSuccessClose={() => dispatch(closeRoomDetail())}
+      />
     </div>
+    </ModalPortal>
   );
 };

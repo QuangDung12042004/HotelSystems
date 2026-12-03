@@ -20,8 +20,16 @@ public class ToggleUserActiveCommandHandler : IRequestHandler<ToggleUserActiveCo
         var user = await _unitOfWork.Users.GetByIdAsync(request.TargetUserId, ct)
             ?? throw new DomainException("Không tìm thấy tài khoản nhân viên.");
 
-        if (request.IsActive) user.Activate();
-        else user.Deactivate();
+        if (request.IsActive)
+        {
+            user.Activate();
+        }
+        else
+        {
+            user.Deactivate();
+            // Thu hồi ngay lập tức mọi RefreshToken đang hoạt động khi khóa tài khoản
+            await _unitOfWork.RefreshTokens.RevokeAllForUserAsync(user.Id, ct);
+        }
 
         _unitOfWork.Users.Update(user);
         await _unitOfWork.SaveChangesAsync(ct);

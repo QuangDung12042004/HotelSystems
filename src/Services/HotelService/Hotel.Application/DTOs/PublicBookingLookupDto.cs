@@ -15,6 +15,9 @@ namespace Hotel.Application.DTOs
         public decimal PricePerNight { get; set; }
         public decimal PosCharges { get; set; }
         public decimal TotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
+        public decimal PendingDepositAmount { get; set; }
+        public decimal BalanceDue => TotalAmount - PaidAmount;
         public BookingStatus Status { get; set; }
         public string StatusName => Status.ToString();
         public DateTime CreatedAt { get; set; }

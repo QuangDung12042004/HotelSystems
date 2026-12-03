@@ -13,6 +13,7 @@ import { GuestExperienceSections } from './components/GuestExperienceSections';
 import { GuestBookingModal } from './components/GuestBookingModal';
 import { GuestRoomPreviewModal } from './components/GuestRoomPreviewModal';
 import { GuestMyBookingsDrawer } from './components/GuestMyBookingsDrawer';
+import { GuestAuthModal } from './components/GuestAuthModal';
 
 interface GuestPortalProps {
   onOpenStaffPortal: () => void;
@@ -85,6 +86,7 @@ export const GuestPortal: React.FC<GuestPortalProps> = ({ onOpenStaffPortal }) =
       <GuestRoomPreviewModal />
       <GuestBookingModal />
       <GuestMyBookingsDrawer />
+      <GuestAuthModal />
     </div>
   );
 };

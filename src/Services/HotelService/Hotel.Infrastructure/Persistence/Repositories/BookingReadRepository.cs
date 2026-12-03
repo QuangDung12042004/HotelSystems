@@ -1,5 +1,6 @@
 using Hotel.Application.Common.Interfaces;
 using Hotel.Application.DTOs;
+using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,50 +20,69 @@ public class BookingReadRepository : IBookingReadRepository
         string? keyword,
         CancellationToken cancellationToken = default)
     {
-        var query = _context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Room)
-                .ThenInclude(r => r!.RoomType)
-            .AsQueryable();
+        // Dùng LEFT JOIN với Rooms/RoomTypes IgnoreQueryFilters() để xóa mềm phòng không làm mất lịch sử đơn đặt phòng
+        var query =
+            from b in _context.Bookings.AsNoTracking()
+            join g in _context.Guests.IgnoreQueryFilters().AsNoTracking() on b.GuestId equals g.Id into guestJoin
+            from g in guestJoin.DefaultIfEmpty()
+            join r in _context.Rooms.IgnoreQueryFilters().AsNoTracking() on b.RoomId equals r.Id into roomJoin
+            from r in roomJoin.DefaultIfEmpty()
+            join rt in _context.RoomTypes.IgnoreQueryFilters().AsNoTracking()
+                on (r != null ? r.RoomTypeId : Guid.Empty) equals rt.Id into roomTypeJoin
+            from rt in roomTypeJoin.DefaultIfEmpty()
+            select new { Booking = b, Guest = g, Room = r, RoomType = rt };
 
         if (status.HasValue)
         {
             var bookingStatus = (BookingStatus)status.Value;
-            query = query.Where(b => b.Status == bookingStatus);
+            query = query.Where(x => x.Booking.Status == bookingStatus);
         }
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             string kw = keyword.Trim().ToLower();
-            query = query.Where(b =>
-                b.BookingCode.ToLower().Contains(kw) ||
-                b.GuestName.ToLower().Contains(kw) ||
-                b.GuestPhone.ToLower().Contains(kw) ||
-                (b.Room != null && b.Room.RoomNumber.ToLower().Contains(kw)));
+            query = query.Where(x =>
+                x.Booking.BookingCode.ToLower().Contains(kw) ||
+                x.Booking.GuestName.ToLower().Contains(kw) ||
+                x.Booking.GuestPhone.ToLower().Contains(kw) ||
+                (x.Room != null && x.Room.RoomNumber.ToLower().Contains(kw)));
         }
 
         return await query
-            .OrderByDescending(b => b.CreatedAt)
-            .Select(b => new BookingSummaryDto
+            .OrderByDescending(x => x.Booking.CreatedAt)
+            .Select(x => new BookingSummaryDto
             {
-                Id = b.Id,
-                BookingCode = b.BookingCode,
-                RoomId = b.RoomId,
-                RoomNumber = b.Room != null ? b.Room.RoomNumber : string.Empty,
-                Floor = b.Room != null ? b.Room.floor : 0,
-                RoomTypeName = b.Room != null && b.Room.RoomType != null ? b.Room.RoomType.Name : string.Empty,
-                GuestName = b.GuestName,
-                GuestPhone = b.GuestPhone,
-                CheckInDate = b.CheckInDate,
-                CheckOutDate = b.CheckOutDate,
-                PricePerNight = b.PricePerNight,
-                PosCharges = b.PosCharges,
-                TotalAmount = b.TotalAmount,
-                Status = b.Status,
-                CreatedAt = b.CreatedAt,
-                CheckInDeadlineUtc = b.CheckInDeadlineUtc,
-                HoldExtensionMinutes = b.HoldExtensionMinutes,
-                HoldNote = b.HoldNote
+                Id = x.Booking.Id,
+                BookingCode = x.Booking.BookingCode,
+                RoomId = x.Booking.RoomId,
+                RoomNumber = x.Room != null ? x.Room.RoomNumber : string.Empty,
+                Floor = x.Room != null ? x.Room.Floor : 0,
+                RoomTypeName = x.RoomType != null ? x.RoomType.Name : string.Empty,
+                GuestId = x.Booking.GuestId,
+                GuestName = x.Booking.GuestName,
+                GuestPhone = x.Booking.GuestPhone,
+                GuestEmail = x.Guest != null ? x.Guest.Email : null,
+                GuestIdentityType = x.Guest != null ? x.Guest.IdentityType : null,
+                GuestIdentityNumber = x.Guest != null ? x.Guest.IdentityNumber : null,
+                GuestNationality = x.Guest != null ? x.Guest.Nationality : null,
+                GuestIsVip = x.Guest != null && x.Guest.IsVip,
+                Adults = x.Booking.Adults,
+                Children = x.Booking.Children,
+                SpecialRequests = x.Booking.SpecialRequests,
+                CheckInDate = x.Booking.CheckInDate,
+                CheckOutDate = x.Booking.CheckOutDate,
+                PricePerNight = x.Booking.PricePerNight,
+                PosCharges = x.Booking.PosCharges,
+                TotalAmount = x.Booking.TotalAmount,
+                PaidAmount = x.Booking.PaidAmount,
+                PendingDepositAmount = _context.Payments
+                    .Where(p => p.BookingId == x.Booking.Id && p.Status == PaymentStatus.PendingVerification)
+                    .Sum(p => (decimal?)p.Amount) ?? 0m,
+                Status = x.Booking.Status,
+                CreatedAt = x.Booking.CreatedAt,
+                CheckInDeadlineUtc = x.Booking.CheckInDeadlineUtc,
+                HoldExtensionMinutes = x.Booking.HoldExtensionMinutes,
+                HoldNote = x.Booking.HoldNote
             })
             .ToListAsync(cancellationToken);
     }
@@ -73,28 +93,41 @@ public class BookingReadRepository : IBookingReadRepository
         CancellationToken cancellationToken = default)
     {
         var normalizedCode = bookingCodeOrId.Trim();
-        var normalizedInputPhone = NormalizePhone(guestPhone);
+        var normalizedInputPhone = Guest.NormalizePhone(guestPhone);
 
         if (string.IsNullOrWhiteSpace(normalizedCode) || string.IsNullOrWhiteSpace(normalizedInputPhone))
         {
             return null;
         }
 
-        var query = _context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Room)
-                .ThenInclude(r => r!.RoomType);
+        var query =
+            from b in _context.Bookings.AsNoTracking()
+            join r in _context.Rooms.IgnoreQueryFilters().AsNoTracking() on b.RoomId equals r.Id into roomJoin
+            from r in roomJoin.DefaultIfEmpty()
+            join rt in _context.RoomTypes.IgnoreQueryFilters().AsNoTracking()
+                on (r != null ? r.RoomTypeId : Guid.Empty) equals rt.Id into roomTypeJoin
+            from rt in roomTypeJoin.DefaultIfEmpty()
+            select new
+            {
+                Booking = b,
+                RoomNumber = r != null ? r.RoomNumber : string.Empty,
+                RoomTypeName = rt != null ? rt.Name : string.Empty,
+                PendingDepositAmount = _context.Payments
+                    .Where(p => p.BookingId == b.Id && p.Status == PaymentStatus.PendingVerification)
+                    .Sum(p => (decimal?)p.Amount) ?? 0m
+            };
 
+        string upperCode = normalizedCode.ToUpper();
         var candidates = Guid.TryParse(normalizedCode, out var parsedId)
             ? await query
-                .Where(b => b.Id == parsedId || b.BookingCode == normalizedCode.ToUpper())
+                .Where(x => x.Booking.Id == parsedId || x.Booking.BookingCode.ToUpper() == upperCode)
                 .ToListAsync(cancellationToken)
             : await query
-                .Where(b => b.BookingCode.ToUpper() == normalizedCode.ToUpper())
+                .Where(x => x.Booking.BookingCode.ToUpper() == upperCode)
                 .ToListAsync(cancellationToken);
 
-        var matched = candidates.FirstOrDefault(b =>
-            NormalizePhone(b.GuestPhone) == normalizedInputPhone);
+        var matched = candidates.FirstOrDefault(x =>
+            Guest.NormalizePhone(x.Booking.GuestPhone) == normalizedInputPhone);
 
         if (matched is null)
         {
@@ -103,33 +136,25 @@ public class BookingReadRepository : IBookingReadRepository
 
         return new PublicBookingLookupDto
         {
-            Id = matched.Id,
-            BookingCode = matched.BookingCode,
-            RoomNumber = matched.Room?.RoomNumber ?? string.Empty,
-            RoomTypeName = matched.Room?.RoomType?.Name ?? string.Empty,
-            GuestName = matched.GuestName,
-            MaskedPhone = MaskPhone(matched.GuestPhone),
-            CheckInDate = matched.CheckInDate,
-            CheckOutDate = matched.CheckOutDate,
-            PricePerNight = matched.PricePerNight,
-            PosCharges = matched.PosCharges,
-            TotalAmount = matched.TotalAmount,
-            Status = matched.Status,
-            CreatedAt = matched.CreatedAt,
-            CheckInDeadlineUtc = matched.CheckInDeadlineUtc,
-            HoldExtensionMinutes = matched.HoldExtensionMinutes,
-            HoldNote = matched.HoldNote
+            Id = matched.Booking.Id,
+            BookingCode = matched.Booking.BookingCode,
+            RoomNumber = matched.RoomNumber,
+            RoomTypeName = matched.RoomTypeName,
+            GuestName = matched.Booking.GuestName,
+            MaskedPhone = MaskPhone(matched.Booking.GuestPhone),
+            CheckInDate = matched.Booking.CheckInDate,
+            CheckOutDate = matched.Booking.CheckOutDate,
+            PricePerNight = matched.Booking.PricePerNight,
+            PosCharges = matched.Booking.PosCharges,
+            TotalAmount = matched.Booking.TotalAmount,
+            PaidAmount = matched.Booking.PaidAmount,
+            PendingDepositAmount = matched.PendingDepositAmount,
+            Status = matched.Booking.Status,
+            CreatedAt = matched.Booking.CreatedAt,
+            CheckInDeadlineUtc = matched.Booking.CheckInDeadlineUtc,
+            HoldExtensionMinutes = matched.Booking.HoldExtensionMinutes,
+            HoldNote = matched.Booking.HoldNote
         };
-    }
-
-    private static string NormalizePhone(string phone)
-    {
-        var digits = new string(phone.Where(char.IsDigit).ToArray());
-        if (digits.StartsWith("84") && digits.Length >= 10)
-        {
-            return "0" + digits[2..];
-        }
-        return digits;
     }
 
     private static string MaskPhone(string phone)

@@ -1,3 +1,4 @@
+using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Common;
 using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
@@ -37,6 +38,20 @@ public class InMemoryGenericRepository<T> : IGenericRepository<T> where T : Base
     public IReadOnlyList<T> RawAll => Items;
 }
 
+public class InMemoryRoomTypeRepository : InMemoryGenericRepository<RoomType>, IRoomTypeRepository
+{
+    public Task<bool> IsCodeExistsAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        string normalized = code.Trim().ToUpperInvariant();
+        bool exists = Items.Any(rt =>
+            !rt.IsDeleted &&
+            string.Equals(rt.Code, normalized, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(exists);
+    }
+}
+
 public class InMemoryRoomRepository : InMemoryGenericRepository<Room>, IRoomRepository
 {
     public Task<bool> IsRoomNumberExistsAsync(string roomNumber, CancellationToken cancellationToken = default)
@@ -47,19 +62,12 @@ public class InMemoryRoomRepository : InMemoryGenericRepository<Room>, IRoomRepo
             string.Equals(r.RoomNumber, normalized, StringComparison.OrdinalIgnoreCase));
         return Task.FromResult(exists);
     }
-
-    public Task<Room?> GetByRoomNumberAsync(string roomNumber, CancellationToken cancellationToken = default)
-    {
-        string normalized = roomNumber.Trim();
-        var room = Items.FirstOrDefault(r =>
-            !r.IsDeleted &&
-            string.Equals(r.RoomNumber, normalized, StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult(room);
-    }
 }
 
 public class InMemoryBookingRepository : InMemoryGenericRepository<Booking>, IBookingRepository
 {
+    public List<List<Guid>> LockedRoomBatches { get; } = new();
+
     private static bool IsActiveReservation(Booking b) =>
         !b.IsDeleted &&
         (b.Status == BookingStatus.Pending ||
@@ -70,13 +78,17 @@ public class InMemoryBookingRepository : InMemoryGenericRepository<Booking>, IBo
         Guid roomId,
         DateTime checkInDate,
         DateTime checkOutDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? excludeBookingId = null)
     {
+        DateTime normalizedIn = checkInDate.Date;
+        DateTime normalizedOut = checkOutDate.Date;
         bool overlaps = Items.Any(b =>
             b.RoomId == roomId &&
+            (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value) &&
             IsActiveReservation(b) &&
-            b.CheckInDate < checkOutDate &&
-            b.CheckOutDate > checkInDate);
+            b.CheckInDate < normalizedOut &&
+            b.CheckOutDate > normalizedIn);
         return Task.FromResult(overlaps);
     }
 
@@ -85,11 +97,129 @@ public class InMemoryBookingRepository : InMemoryGenericRepository<Booking>, IBo
         DateTime checkOutDate,
         CancellationToken cancellationToken = default)
     {
+        DateTime normalizedIn = checkInDate.Date;
+        DateTime normalizedOut = checkOutDate.Date;
         var ids = Items
-            .Where(b => IsActiveReservation(b) && b.CheckInDate < checkOutDate && b.CheckOutDate > checkInDate)
+            .Where(b => IsActiveReservation(b) && b.CheckInDate < normalizedOut && b.CheckOutDate > normalizedIn)
             .Select(b => b.RoomId)
             .ToHashSet();
         return Task.FromResult(ids);
+    }
+
+    public Task<Booking?> GetWithFolioAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var booking = Items.FirstOrDefault(b => !b.IsDeleted && b.Id == id);
+        return Task.FromResult(booking);
+    }
+
+    public Task LockRoomsForBookingAsync(
+        IEnumerable<Guid> roomIds,
+        CancellationToken cancellationToken = default)
+    {
+        var sorted = roomIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+        LockedRoomBatches.Add(sorted);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<Booking>> GetExpiredUnpaidBookingsAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Booking> result = Items
+            .Where(b =>
+                !b.IsDeleted &&
+                (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Pending) &&
+                b.CheckInDeadlineUtc <= nowUtc &&
+                b.PaidAmount <= 0m &&
+                !b.Payments.Any(p => !p.IsDeleted && p.Status == PaymentStatus.PendingVerification))
+            .ToList();
+        return Task.FromResult(result);
+    }
+}
+
+public class InMemoryGuestRepository : InMemoryGenericRepository<Guest>, IGuestRepository
+{
+    private readonly InMemoryBookingRepository? _bookingRepo;
+    private readonly InMemoryRoomRepository? _roomRepo;
+    private readonly InMemoryRoomTypeRepository? _roomTypeRepo;
+
+    public InMemoryGuestRepository(
+        InMemoryBookingRepository? bookingRepo = null,
+        InMemoryRoomRepository? roomRepo = null,
+        InMemoryRoomTypeRepository? roomTypeRepo = null)
+    {
+        _bookingRepo = bookingRepo;
+        _roomRepo = roomRepo;
+        _roomTypeRepo = roomTypeRepo;
+    }
+
+    public Task<Guest?> GetByPhoneAsync(string phone, CancellationToken cancellationToken = default)
+    {
+        string normalized = Guest.NormalizePhone(phone);
+        var guest = Items.FirstOrDefault(g => !g.IsDeleted && g.Phone == normalized);
+        return Task.FromResult(guest);
+    }
+
+    public Task<Guest?> GetByIdentityNumberAsync(string identityNumber, CancellationToken cancellationToken = default)
+    {
+        string normalized = identityNumber.Trim().ToUpperInvariant();
+        var guest = Items.FirstOrDefault(g => !g.IsDeleted && g.IdentityNumber == normalized);
+        return Task.FromResult(guest);
+    }
+
+    public Task<IReadOnlyList<Guest>> SearchAsync(string? keyword, CancellationToken cancellationToken = default)
+    {
+        IEnumerable<Guest> query = Items.Where(g => !g.IsDeleted);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            string kw = keyword.Trim().ToLowerInvariant();
+            query = query.Where(g =>
+                g.FullName.ToLowerInvariant().Contains(kw) ||
+                g.Phone.ToLowerInvariant().Contains(kw) ||
+                (g.Email != null && g.Email.ToLowerInvariant().Contains(kw)) ||
+                (g.IdentityNumber != null && g.IdentityNumber.ToLowerInvariant().Contains(kw)));
+        }
+
+        IReadOnlyList<Guest> result = query
+            .OrderByDescending(g => g.IsVip)
+            .ThenByDescending(g => g.CreatedAt)
+            .ToList();
+        return Task.FromResult(result);
+    }
+
+    public Task<Guest?> GetWithBookingsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var guest = Items.FirstOrDefault(g => !g.IsDeleted && g.Id == id);
+        if (guest is not null && _bookingRepo is not null)
+        {
+            var backingField = typeof(Guest).GetField(
+                "_bookings",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+            if (backingField?.GetValue(guest) is List<Booking> list)
+            {
+                list.Clear();
+                foreach (var b in _bookingRepo.RawAll.Where(x => !x.IsDeleted && x.GuestId == guest.Id))
+                {
+                    if (_roomRepo is not null)
+                    {
+                        var room = _roomRepo.RawAll.FirstOrDefault(r => r.Id == b.RoomId);
+                        if (room is not null && _roomTypeRepo is not null)
+                        {
+                            var rt = _roomTypeRepo.RawAll.FirstOrDefault(t => t.Id == room.RoomTypeId);
+                            typeof(Room).GetProperty(nameof(Room.RoomType))?.SetValue(room, rt);
+                        }
+                        typeof(Booking).GetProperty(nameof(Booking.Room))?.SetValue(b, room);
+                    }
+                    list.Add(b);
+                }
+            }
+        }
+        return Task.FromResult(guest);
     }
 }
 
@@ -110,12 +240,74 @@ public class InMemoryUserRepository : InMemoryGenericRepository<AppUser>, IUserR
     }
 }
 
+public class InMemoryRefreshTokenRepository : InMemoryGenericRepository<RefreshToken>, IRefreshTokenRepository
+{
+    private readonly InMemoryUserRepository _users;
+
+    public InMemoryRefreshTokenRepository(InMemoryUserRepository users)
+    {
+        _users = users;
+    }
+
+    public Task<RefreshToken?> GetByTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
+    {
+        string normalized = tokenHash.Trim();
+        var token = Items.FirstOrDefault(r => !r.IsDeleted && r.TokenHash == normalized);
+        if (token is not null)
+        {
+            var user = _users.RawAll.FirstOrDefault(u => !u.IsDeleted && u.Id == token.UserId);
+            typeof(RefreshToken).GetProperty(nameof(RefreshToken.User))?.SetValue(token, user);
+        }
+        return Task.FromResult(token);
+    }
+
+    public Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        foreach (var token in Items.Where(r => !r.IsDeleted && r.UserId == userId && r.RevokedAtUtc == null))
+        {
+            token.Revoke();
+        }
+        return Task.CompletedTask;
+    }
+}
+
+public class InMemoryEmailService : IEmailService
+{
+    public List<EmailMessage> SentEmails { get; } = new();
+
+    public ValueTask QueueEmailAsync(EmailMessage message, CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(message.ToEmail))
+        {
+            SentEmails.Add(message);
+        }
+        return ValueTask.CompletedTask;
+    }
+}
+
 public class InMemoryUnitOfWork : IUnitOfWork
 {
-    public IGenericRepository<RoomType> RoomTypes { get; } = new InMemoryGenericRepository<RoomType>();
-    public IRoomRepository Rooms { get; } = new InMemoryRoomRepository();
-    public IBookingRepository Bookings { get; } = new InMemoryBookingRepository();
-    public IUserRepository Users { get; } = new InMemoryUserRepository();
+    private readonly InMemoryRoomTypeRepository _roomTypes = new();
+    private readonly InMemoryRoomRepository _rooms = new();
+    private readonly InMemoryBookingRepository _bookings = new();
+    private readonly InMemoryGuestRepository _guests;
+    private readonly InMemoryUserRepository _users = new();
+    private readonly InMemoryRefreshTokenRepository _refreshTokens;
+
+    public InMemoryUnitOfWork()
+    {
+        _guests = new InMemoryGuestRepository(_bookings, _rooms, _roomTypes);
+        _refreshTokens = new InMemoryRefreshTokenRepository(_users);
+    }
+
+    public IRoomTypeRepository RoomTypes => _roomTypes;
+    public IRoomRepository Rooms => _rooms;
+    public IBookingRepository Bookings => _bookings;
+    public IGuestRepository Guests => _guests;
+    public IUserRepository Users => _users;
+    public IRefreshTokenRepository RefreshTokens => _refreshTokens;
+
+    public InMemoryBookingRepository BookingStore => _bookings;
 
     public int SaveChangesCount { get; private set; }
     public int BeginTxCount { get; private set; }

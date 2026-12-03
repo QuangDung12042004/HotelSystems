@@ -1,5 +1,7 @@
 ﻿using FluentValidation;
+using Hotel.Application.Common.Exceptions;
 using Hotel.Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text.Json;
 
@@ -30,6 +32,12 @@ public class AsaExceptionMiddleware
 
     private async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
+        if (context.Response.HasStarted)
+        {
+            _logger.LogWarning(exception, "Response đã bắt đầu gửi cho {Path}, bỏ qua ghi đè payload lỗi.", context.Request.Path);
+            return;
+        }
+
         context.Response.ContentType = "application/json";
 
         int statusCode;
@@ -54,10 +62,41 @@ public class AsaExceptionMiddleware
                 errorMessage = domainEx.Message;
                 _logger.LogWarning("Lỗi nghiệp vụ: {Message}", domainEx.Message);
                 break;
+
+            case UnauthorizedException unauthorizedEx:
+                statusCode = (int)HttpStatusCode.Unauthorized;
+                errorMessage = unauthorizedEx.Message;
+                _logger.LogWarning("Phiên đăng nhập không hợp lệ (401): {Message}", unauthorizedEx.Message);
+                break;
+
+            case NotFoundException notFoundEx:
+                statusCode = (int)HttpStatusCode.NotFound;
+                errorMessage = notFoundEx.Message;
+                _logger.LogWarning("Không tìm thấy tài nguyên (404): {Message}", notFoundEx.Message);
+                break;
+
+            case ConflictException conflictEx:
+                statusCode = (int)HttpStatusCode.Conflict;
+                errorMessage = conflictEx.Message;
+                _logger.LogWarning("Trùng lặp dữ liệu duy nhất (409): {Message}", conflictEx.Message);
+                break;
+
             case ConcurrencyException concurrencyEx:
-                statusCode = (int)HttpStatusCode.Conflict; // 409 Conflict
+                statusCode = (int)HttpStatusCode.Conflict;
                 errorMessage = concurrencyEx.Message;
                 _logger.LogWarning("Xung đột dữ liệu đồng thời (409): {Message}", concurrencyEx.Message);
+                break;
+
+            case DbUpdateConcurrencyException dbConcurrencyEx:
+                statusCode = (int)HttpStatusCode.Conflict;
+                errorMessage = "Dữ liệu phòng hoặc đơn đặt phòng vừa được một nhân viên khác cập nhật trước đó. Vui lòng tải lại màn hình và thử lại.";
+                _logger.LogWarning(dbConcurrencyEx, "Xung đột phiên bản dữ liệu EF Core (409)");
+                break;
+
+            case UnauthorizedAccessException:
+                statusCode = (int)HttpStatusCode.Forbidden;
+                errorMessage = "Bạn không có quyền truy cập tài nguyên này.";
+                _logger.LogWarning("Lỗi phân quyền (403): {Message}", exception.Message);
                 break;
 
             default:

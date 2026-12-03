@@ -163,12 +163,20 @@ export const useCreateBookingCheckInMutation = () => {
         roomId: payload.roomId,
         guestName: payload.guestName,
         guestPhone: payload.guestPhone,
+        guestEmail: payload.guestEmail || null,
+        adults: payload.adults ?? 1,
+        children: payload.children ?? 0,
+        specialRequests: payload.specialRequests || null,
         checkInDate: checkInIso,
         checkOutDate: checkOutIso,
       });
 
       if (payload.checkInImmediately) {
-        await axiosClient.put(`/bookings/${bookingRes.data.id}/check-in`);
+        await axiosClient.put(`/bookings/${bookingRes.data.id}/check-in`, {
+          identityType: payload.identityType ?? 1,
+          identityNumber: payload.identityNumber?.trim() || null,
+          nationality: payload.nationality?.trim() || 'VN',
+        });
       }
 
       return bookingRes.data;
@@ -176,6 +184,7 @@ export const useCreateBookingCheckInMutation = () => {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['guests-crm'] });
       dispatch(
         pushToast({
           variant: 'success',
@@ -207,14 +216,19 @@ export const useCheckOutMutation = () => {
     mutationFn: async ({
       bookingId,
       additionalPosCharges,
+      paymentMethod,
+      transactionRef,
     }: CheckOutPayload & { roomNumber: string }) => {
       await axiosClient.put(`/bookings/${bookingId}/check-out`, {
         additionalPosCharges,
+        paymentMethod: paymentMethod ?? null,
+        transactionRef: transactionRef?.trim() || null,
       });
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking-folio', variables.bookingId] });
       dispatch(
         pushToast({
           variant: 'success',
@@ -261,7 +275,7 @@ export const useToggleMaintenanceMutation = () => {
             : `Phòng P.${variables.roomNumber} đã mở lại`,
           description: variables.enableMaintenance
             ? 'Phòng đã tạm khóa đón khách và đặt phòng trực tuyến.'
-            : 'Phòng đã chuyển sang trạng thái Sẵn sàng.',
+            : 'Phòng đã chuyển sang Chờ dọn dẹp (Dirty) để buồng phòng kiểm tra vệ sinh trước khi mở bán.',
         })
       );
     },

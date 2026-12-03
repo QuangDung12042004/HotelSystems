@@ -8,24 +8,49 @@ namespace Hotel.Infrastructure.Persistence.Repositories;
 public class ReportReadRepository : IReportReadRepository
 {
     private readonly HotelDbContext _context;
-    public ReportReadRepository(HotelDbContext context) => _context = context;
+    private readonly IClock _clock;
+
+    public ReportReadRepository(HotelDbContext context, IClock clock)
+    {
+        _context = context;
+        _clock = clock;
+    }
 
     public async Task<RevenueReportDto> GetRevenueReportAsync(
         DateTime fromDate, DateTime toDate, CancellationToken ct = default)
     {
-        // Chuyển khoảng ngày theo giờ Việt Nam (UTC+7) sang UTC để không lệch ngày
-        DateTime fromUtc = DateTime.SpecifyKind(fromDate.Date.AddHours(-7), DateTimeKind.Utc);
-        DateTime toUtcExclusive = DateTime.SpecifyKind(toDate.Date.AddDays(1).AddHours(-7), DateTimeKind.Utc);
+        // Chuyển khoảng ngày theo múi giờ khách sạn (IClock) sang UTC để không lệch ngày
+        TimeSpan offset = _clock.HotelUtcOffset;
+        DateTime fromUtc = DateTime.SpecifyKind(fromDate.Date - offset, DateTimeKind.Utc);
+        DateTime toUtcExclusive = DateTime.SpecifyKind(toDate.Date.AddDays(1) - offset, DateTimeKind.Utc);
 
-        // 1. Hóa đơn đã chốt thanh toán (CheckedOut) trong kỳ theo thời điểm chốt hóa đơn (UpdateAt ?? CreatedAt)
-        var settledBookings = await _context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Room)
-                .ThenInclude(r => r!.RoomType)
-            .Where(b => b.Status == BookingStatus.CheckedOut
-                     && (b.UpdateAt ?? b.CreatedAt) >= fromUtc
-                     && (b.UpdateAt ?? b.CreatedAt) < toUtcExclusive)
-            .OrderByDescending(b => b.UpdateAt ?? b.CreatedAt)
+        // 1. Hóa đơn đã chốt thanh toán (CheckedOut) trong kỳ — LEFT JOIN với Rooms/RoomTypes IgnoreQueryFilters()
+        // để xóa mềm phòng không làm biến mất doanh thu lịch sử
+        var settledBookings = await (
+            from b in _context.Bookings.AsNoTracking()
+            join r in _context.Rooms.IgnoreQueryFilters().AsNoTracking() on b.RoomId equals r.Id into roomJoin
+            from r in roomJoin.DefaultIfEmpty()
+            join rt in _context.RoomTypes.IgnoreQueryFilters().AsNoTracking()
+                on (r != null ? r.RoomTypeId : Guid.Empty) equals rt.Id into roomTypeJoin
+            from rt in roomTypeJoin.DefaultIfEmpty()
+            where b.Status == BookingStatus.CheckedOut
+               && (b.CheckedOutAtUtc ?? b.UpdateAt ?? b.CreatedAt) >= fromUtc
+               && (b.CheckedOutAtUtc ?? b.UpdateAt ?? b.CreatedAt) < toUtcExclusive
+            orderby (b.CheckedOutAtUtc ?? b.UpdateAt ?? b.CreatedAt) descending
+            select new
+            {
+                b.Id,
+                b.BookingCode,
+                RoomNumber = r != null ? r.RoomNumber : string.Empty,
+                RoomTypeName = rt != null ? rt.Name : string.Empty,
+                b.GuestName,
+                b.GuestPhone,
+                b.CheckInDate,
+                b.CheckOutDate,
+                SettledUtc = b.CheckedOutAtUtc ?? b.UpdateAt ?? b.CreatedAt,
+                b.PosCharges,
+                b.TotalAmount
+            })
             .ToListAsync(ct);
 
         // 2. Thống kê toàn bộ đơn phát sinh trong kỳ
@@ -44,7 +69,7 @@ public class ReportReadRepository : IReportReadRepository
             .Sum(b => b.TotalAmount);
 
         var daily = settledBookings
-            .GroupBy(b => (b.UpdateAt ?? b.CreatedAt).AddHours(7).Date)
+            .GroupBy(b => (b.SettledUtc + offset).Date)
             .OrderBy(g => g.Key)
             .Select(g =>
             {
@@ -61,24 +86,20 @@ public class ReportReadRepository : IReportReadRepository
             .AsReadOnly();
 
         var invoices = settledBookings
-            .Select(b =>
-            {
-                DateTime settledUtc = b.UpdateAt ?? b.CreatedAt;
-                return new InvoiceSummaryDto(
-                    b.Id,
-                    b.BookingCode,
-                    b.Room != null ? b.Room.RoomNumber : string.Empty,
-                    b.Room != null && b.Room.RoomType != null ? b.Room.RoomType.Name : string.Empty,
-                    b.GuestName,
-                    b.GuestPhone,
-                    b.CheckInDate,
-                    b.CheckOutDate,
-                    settledUtc,
-                    settledUtc.AddHours(7).ToString("yyyy-MM-dd"),
-                    b.TotalAmount - b.PosCharges,
-                    b.PosCharges,
-                    b.TotalAmount);
-            })
+            .Select(b => new InvoiceSummaryDto(
+                b.Id,
+                b.BookingCode,
+                b.RoomNumber,
+                b.RoomTypeName,
+                b.GuestName,
+                b.GuestPhone,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.SettledUtc,
+                (b.SettledUtc + offset).ToString("yyyy-MM-dd"),
+                b.TotalAmount - b.PosCharges,
+                b.PosCharges,
+                b.TotalAmount))
             .ToList()
             .AsReadOnly();
 
@@ -95,6 +116,7 @@ public class ReportReadRepository : IReportReadRepository
             grandTotal,
             pendingRevenue,
             daily,
-            invoices);
+            invoices,
+            periodBookings.Count(b => b.Status == BookingStatus.NoShow));
     }
 }

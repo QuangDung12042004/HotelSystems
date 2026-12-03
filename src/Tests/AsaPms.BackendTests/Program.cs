@@ -17,6 +17,7 @@ public static class Program
         await runner.RunSuiteAsync("1. Hotel Domain Business Rules", HotelDomainTests.RegisterAsync);
         await runner.RunSuiteAsync("2. Hotel MediatR Commands, Validation & JWT", HotelApplicationTests.RegisterAsync);
         await runner.RunSuiteAsync("3. FoodOrder (POS) Operations & Cross-Service Contracts", FoodOrderAndContractTests.RegisterAsync);
+        await runner.RunSuiteAsync("4. Hotel SQL Server Integration Tests", HotelSqlServerIntegrationTests.RegisterAsync);
 
         Console.WriteLine();
         Console.WriteLine("------------------------------------------------------------");

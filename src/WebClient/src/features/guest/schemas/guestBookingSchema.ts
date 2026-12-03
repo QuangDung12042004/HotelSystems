@@ -34,10 +34,16 @@ export const guestBookingSchema = yup.object({
     ),
   guests: yup
     .number()
-    .typeError('Số lượng khách phải là số.')
-    .integer('Số khách phải là số nguyên.')
-    .min(1, 'Tối thiểu 1 khách.')
-    .required('Vui lòng chọn số khách.'),
+    .typeError('Số lượng người lớn phải là số.')
+    .integer('Số người lớn phải là số nguyên.')
+    .min(1, 'Tối thiểu 1 người lớn.')
+    .required('Vui lòng chọn số người lớn.'),
+  children: yup
+    .number()
+    .typeError('Số trẻ em phải là số.')
+    .integer('Số trẻ em phải là số nguyên.')
+    .min(0, 'Số trẻ em không được âm.')
+    .default(0),
   specialRequests: yup
     .string()
     .trim()

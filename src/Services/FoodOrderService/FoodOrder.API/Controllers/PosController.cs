@@ -16,15 +16,18 @@ public class PosController : ControllerBase
 {
     private readonly PosDbContext _context;
     private readonly IRabbitMqProducer _rabbitMqProducer;
+    private readonly IHotelChargeFallbackClient? _hotelFallbackClient;
     private readonly ILogger<PosController> _logger;
 
     public PosController(
         PosDbContext context,
         IRabbitMqProducer rabbitMqProducer,
-        ILogger<PosController> logger)
+        ILogger<PosController> logger,
+        IHotelChargeFallbackClient? hotelFallbackClient = null)
     {
         _context = context;
         _rabbitMqProducer = rabbitMqProducer;
+        _hotelFallbackClient = hotelFallbackClient;
         _logger = logger;
     }
 
@@ -242,29 +245,15 @@ public class PosController : ControllerBase
         await _context.PosOrders.AddAsync(order, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        // Nếu chọn treo vào phòng -> Bắn sự kiện sang RabbitMQ
+        // Nếu chọn treo vào phòng -> Ưu tiên RabbitMQ, tự động fallback sang HTTP trực tiếp về HotelService nếu RabbitMQ chưa bật
         string? syncWarning = null;
+        string syncChannel = order.PaymentMethod == PosPaymentMethod.ChargeToRoom ? "Pending" : "NotRequired";
         if (order.PaymentMethod == PosPaymentMethod.ChargeToRoom && order.BookingId.HasValue)
         {
-            var chargeEvent = new PosOrderChargedEvent(
-                EventId: Guid.NewGuid(),
-                OrderId: order.Id,
-                OrderCode: order.OrderCode,
-                BookingId: order.BookingId.Value,
-                RoomNumber: order.RoomNumber,
-                TotalAmount: order.TotalAmount,
-                OccurredAtUtc: DateTime.UtcNow);
-
-            try
+            syncChannel = await SyncChargeToHotelAsync(order, cancellationToken);
+            if (syncChannel == "Failed")
             {
-                _rabbitMqProducer.PublishRoomCharge(chargeEvent);
-                order.MarkAsPublished();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Không thể đẩy đơn {OrderCode} lên RabbitMQ.", order.OrderCode);
-                order.MarkAsPublishFailed();
-                syncWarning = "Đơn đã lưu tại POS nhưng tạm thời chưa đẩy được sang RabbitMQ. Vui lòng đồng bộ lại sau.";
+                syncWarning = "Đơn đã lưu tại POS nhưng chưa kết nối được RabbitMQ lẫn HotelService. Vui lòng bấm Đồng bộ lại sau.";
             }
 
             await _context.SaveChangesAsync(cancellationToken);
@@ -280,6 +269,7 @@ public class PosController : ControllerBase
             Status = order.Status,
             PaymentMethod = order.PaymentMethod.ToString(),
             SyncStatus = order.SyncStatus.ToString(),
+            SyncChannel = syncChannel,
             Warning = syncWarning
         });
     }
@@ -420,11 +410,62 @@ public class PosController : ControllerBase
         if (order.SyncStatus == OrderSyncStatus.Published)
             return Ok(new { order.OrderCode, SyncStatus = order.SyncStatus.ToString(), message = "Đơn đã được đồng bộ trước đó." });
 
+        string channel = await SyncChargeToHotelAsync(order, ct);
+        await _context.SaveChangesAsync(ct);
+
+        if (channel != "Failed")
+        {
+            return Ok(new
+            {
+                order.OrderCode,
+                SyncStatus = order.SyncStatus.ToString(),
+                SyncChannel = channel
+            });
+        }
+
+        return StatusCode(StatusCodes.Status503ServiceUnavailable,
+            new { message = "Không thể đồng bộ đơn sang RabbitMQ hoặc HotelService. Vui lòng kiểm tra kết nối và thử lại." });
+    }
+
+    // Đồng bộ hàng loạt tất cả các đơn treo phòng đang bị lỗi sync trước đó
+    [HttpPost("orders/retry-failed")]
+    public async Task<IActionResult> RetryAllFailedOrders(CancellationToken ct)
+    {
+        var failedOrders = await _context.PosOrders
+            .Where(o =>
+                o.Status != PosOrderStatus.Cancelled &&
+                o.PaymentMethod == PosPaymentMethod.ChargeToRoom &&
+                o.BookingId.HasValue &&
+                o.SyncStatus == OrderSyncStatus.PublishFailed)
+            .OrderBy(o => o.CreatedAt)
+            .ToListAsync(ct);
+
+        int succeeded = 0;
+        int failed = 0;
+        foreach (var order in failedOrders)
+        {
+            string channel = await SyncChargeToHotelAsync(order, ct);
+            if (channel != "Failed") succeeded++;
+            else failed++;
+        }
+
+        await _context.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            total = failedOrders.Count,
+            succeeded,
+            failed
+        });
+    }
+
+    private async Task<string> SyncChargeToHotelAsync(PosOrder order, CancellationToken ct)
+    {
         var chargeEvent = new PosOrderChargedEvent(
             EventId: Guid.NewGuid(),
-            OrderId: order.Id, // Consumer bên HotelService chống trùng theo OrderId
+            OrderId: order.Id, // Consumer & HTTP Fallback bên HotelService chống trùng theo OrderId
             OrderCode: order.OrderCode,
-            BookingId: order.BookingId.Value,
+            BookingId: order.BookingId!.Value,
             RoomNumber: order.RoomNumber,
             TotalAmount: order.TotalAmount,
             OccurredAtUtc: DateTime.UtcNow);
@@ -433,14 +474,25 @@ public class PosController : ControllerBase
         {
             _rabbitMqProducer.PublishRoomCharge(chargeEvent);
             order.MarkAsPublished();
-            await _context.SaveChangesAsync(ct);
-            return Ok(new { order.OrderCode, SyncStatus = order.SyncStatus.ToString() });
+            return "RabbitMQ";
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Gửi lại đơn {OrderCode} lên RabbitMQ thất bại.", order.OrderCode);
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { message = "RabbitMQ vẫn chưa sẵn sàng. Vui lòng thử lại sau." });
+            _logger.LogWarning(ex, "Không thể đẩy đơn {OrderCode} lên RabbitMQ, chuyển sang HTTP Fallback trực tiếp.", order.OrderCode);
         }
+
+        if (_hotelFallbackClient is not null)
+        {
+            string authHeader = Request?.Headers.Authorization.ToString() ?? string.Empty;
+            bool synced = await _hotelFallbackClient.TrySyncRoomChargeAsync(chargeEvent, authHeader, ct);
+            if (synced)
+            {
+                order.MarkAsPublished();
+                return "HttpFallback";
+            }
+        }
+
+        order.MarkAsPublishFailed();
+        return "Failed";
     }
 }

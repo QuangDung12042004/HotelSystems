@@ -1,4 +1,4 @@
-﻿using Hotel.Domain.Entities;
+﻿using Hotel.Infrastructure.Persistence.Inbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

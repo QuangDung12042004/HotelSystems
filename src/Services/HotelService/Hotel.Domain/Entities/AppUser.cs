@@ -5,11 +5,12 @@ namespace Hotel.Domain.Entities
 {
     public class AppUser : BaseEntity
     {
-        public string UserName { get; set; } = string.Empty;
-        public string PasswordHash { get; set; } = string.Empty;
-        public string FullName { get; set; } = string.Empty;
-        public string Role { get; set; } = string.Empty;
-        public bool IsActive { get; set; } = true;
+        public string UserName { get; private set; } = string.Empty;
+        public string PasswordHash { get; private set; } = string.Empty;
+        public string FullName { get; private set; } = string.Empty;
+        public string Role { get; private set; } = string.Empty;
+        public bool IsActive { get; private set; } = true;
+
         private static readonly HashSet<string> AllowedRoles = new(StringComparer.OrdinalIgnoreCase)
         {
             "Admin",
@@ -17,7 +18,9 @@ namespace Hotel.Domain.Entities
             "Receptionist",
             "Cashier"
         };
+
         private AppUser() { }
+
         public AppUser(string userName, string passwordHash, string fullName, string role)
         {
             if (string.IsNullOrWhiteSpace(userName))
@@ -39,14 +42,38 @@ namespace Hotel.Domain.Entities
             Role = matchedRole;
             IsActive = true;
         }
+
         public void Deactivate()
         {
             IsActive = false;
             MarkAsUpdated();
         }
+
         public void Activate()
         {
             IsActive = true;
+            MarkAsUpdated();
+        }
+
+        public void ChangePassword(string newPasswordHash)
+        {
+            if (string.IsNullOrWhiteSpace(newPasswordHash))
+                throw new DomainException("Mật khẩu băm mới không được để trống.");
+            PasswordHash = newPasswordHash;
+            MarkAsUpdated();
+        }
+
+        public void UpdateRole(string newRole)
+        {
+            if (string.IsNullOrWhiteSpace(newRole))
+                throw new DomainException("Vai trò (Role) không được để trống.");
+
+            var matchedRole = AllowedRoles.FirstOrDefault(r => string.Equals(r, newRole.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (matchedRole is null)
+                throw new DomainException("Vai trò (Role) không hợp lệ. Chỉ chấp nhận: Admin, Manager, Receptionist, Cashier.");
+
+            if (Role == matchedRole) return;
+            Role = matchedRole;
             MarkAsUpdated();
         }
     }

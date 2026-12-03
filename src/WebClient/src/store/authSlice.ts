@@ -9,6 +9,7 @@ export interface StaffUser {
   fullName: string;
   role: StaffRole;
   accessToken: string;
+  refreshToken?: string;
 }
 
 interface RawStaffUserResponse {
@@ -18,6 +19,7 @@ interface RawStaffUserResponse {
   fullName: string;
   role: StaffRole;
   accessToken: string;
+  refreshToken?: string;
 }
 
 interface AuthState {
@@ -31,6 +33,7 @@ const normalizeUser = (raw: RawStaffUserResponse): StaffUser => ({
   fullName: raw.fullName,
   role: raw.role,
   accessToken: raw.accessToken,
+  refreshToken: raw.refreshToken,
 });
 
 const loadInitialAuth = (): AuthState => {

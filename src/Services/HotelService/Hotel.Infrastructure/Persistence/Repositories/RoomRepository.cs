@@ -15,13 +15,5 @@ namespace Hotel.Infrastructure.Persistence.Repositories
             string normalizedNumber = roomNumber.Trim();
             return await _dbSet.AnyAsync(r => r.RoomNumber == normalizedNumber, cancellationToken);
         }
-
-        public async Task<Room?> GetByRoomNumberAsync(string roomNumber, CancellationToken cancellationToken = default)
-        {
-            string normalizedNumber = roomNumber.Trim();
-            return await _dbSet
-                .Include(r => r.RoomType) // Kèm thông tin loại phòng nếu cần
-                .FirstOrDefaultAsync(r => r.RoomNumber == normalizedNumber, cancellationToken);
-        }
     }
 }

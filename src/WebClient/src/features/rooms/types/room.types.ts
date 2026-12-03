@@ -52,14 +52,23 @@ export interface CreateBookingCheckInPayload {
   roomId: string;
   guestName: string;
   guestPhone: string;
+  guestEmail?: string;
+  adults?: number;
+  children?: number;
+  specialRequests?: string;
   checkInDate: string;
   checkOutDate: string;
   checkInImmediately: boolean;
+  identityType?: number;
+  identityNumber?: string;
+  nationality?: string;
 }
 
 export interface CheckOutPayload {
   bookingId: string;
   additionalPosCharges: number;
+  paymentMethod?: number;
+  transactionRef?: string;
 }
 
 export const ROOM_STATUS_META: Record<

@@ -48,7 +48,10 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
                 UserName = _configuration["RabbitMq:UserName"] ?? "guest",
                 Password = _configuration["RabbitMq:Password"] ?? "guest",
                 AutomaticRecoveryEnabled = true,
-                NetworkRecoveryInterval = TimeSpan.FromSeconds(5)
+                NetworkRecoveryInterval = TimeSpan.FromSeconds(5),
+                RequestedConnectionTimeout = TimeSpan.FromSeconds(2),
+                SocketReadTimeout = TimeSpan.FromSeconds(2),
+                SocketWriteTimeout = TimeSpan.FromSeconds(2)
             };
 
             _connection = factory.CreateConnection("ASA_PMS_FoodOrder_Producer");

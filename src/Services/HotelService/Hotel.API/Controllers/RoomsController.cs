@@ -1,5 +1,4 @@
-﻿using Hotel.Application.Features.Bookings.Commands;
-using Hotel.Application.Features.Rooms.Commands;
+﻿using Hotel.Application.Features.Rooms.Commands;
 using Hotel.Application.Features.Rooms.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;

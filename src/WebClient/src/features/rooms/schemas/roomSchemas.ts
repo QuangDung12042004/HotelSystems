@@ -87,9 +87,68 @@ export const checkInSchema = yup.object({
       }
     ),
   checkInImmediately: yup.boolean().default(true),
+  guestEmail: yup
+    .string()
+    .trim()
+    .email('Địa chỉ email không hợp lệ.')
+    .max(100, 'Email tối đa 100 ký tự.')
+    .optional(),
+  adults: yup
+    .number()
+    .typeError('Số người lớn phải là số.')
+    .integer()
+    .min(1, 'Ít nhất 1 người lớn.')
+    .max(20, 'Tối đa 20 người lớn.')
+    .default(1),
+  children: yup
+    .number()
+    .typeError('Số trẻ em phải là số.')
+    .integer()
+    .min(0, 'Số trẻ em không được âm.')
+    .max(20, 'Tối đa 20 trẻ em.')
+    .default(0),
+  specialRequests: yup
+    .string()
+    .trim()
+    .max(500, 'Yêu cầu đặc biệt tối đa 500 ký tự.')
+    .optional(),
+  identityType: yup.number().oneOf([1, 2]).default(1),
+  identityNumber: yup
+    .string()
+    .trim()
+    .max(50, 'Số giấy tờ tối đa 50 ký tự.')
+    .optional(),
+  nationality: yup
+    .string()
+    .trim()
+    .max(50, 'Quốc tịch tối đa 50 ký tự.')
+    .default('VN'),
 });
 
 export type CheckInFormValues = yup.InferType<typeof checkInSchema>;
+
+// Quy tắc bắt buộc khai báo CCCD / Hộ chiếu khi làm thủ tục nhận phòng (Check-in)
+export const checkInIdentitySchema = yup.object({
+  identityType: yup
+    .number()
+    .oneOf([1, 2], 'Loại giấy tờ phải là CCCD (1) hoặc Hộ chiếu (2).')
+    .required('Vui lòng chọn loại giấy tờ.'),
+  identityNumber: yup
+    .string()
+    .trim()
+    .min(5, 'Số CCCD / Hộ chiếu tối thiểu 5 ký tự.')
+    .max(50, 'Số CCCD / Hộ chiếu tối đa 50 ký tự.')
+    .matches(/^[A-Za-z0-9-]+$/, 'Số giấy tờ chỉ gồm chữ cái, chữ số hoặc dấu gạch ngang.')
+    .required('Vui lòng nhập số CCCD / Hộ chiếu để khai báo tạm trú.'),
+  nationality: yup
+    .string()
+    .trim()
+    .min(2, 'Mã quốc tịch tối thiểu 2 ký tự (VD: VN).')
+    .max(50, 'Quốc tịch tối đa 50 ký tự.')
+    .required('Vui lòng nhập quốc tịch.'),
+});
+
+export type CheckInIdentityFormValues = yup.InferType<typeof checkInIdentitySchema>;
 
 // Khớp quy tắc Domain Booking.CheckOutGuest
 export const checkOutSchema = yup.object({

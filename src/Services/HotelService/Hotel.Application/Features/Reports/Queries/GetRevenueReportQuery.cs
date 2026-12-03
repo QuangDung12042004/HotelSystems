@@ -9,13 +9,17 @@ public record GetRevenueReportQuery(DateTime? FromDate, DateTime? ToDate) : IReq
 public class GetRevenueReportQueryHandler : IRequestHandler<GetRevenueReportQuery, RevenueReportDto>
 {
     private readonly IReportReadRepository _reportReadRepository;
+    private readonly IClock _clock;
 
-    public GetRevenueReportQueryHandler(IReportReadRepository reportReadRepository)
-        => _reportReadRepository = reportReadRepository;
+    public GetRevenueReportQueryHandler(IReportReadRepository reportReadRepository, IClock clock)
+    {
+        _reportReadRepository = reportReadRepository;
+        _clock = clock;
+    }
 
     public async Task<RevenueReportDto> Handle(GetRevenueReportQuery request, CancellationToken ct)
     {
-        DateTime vnToday = DateTime.UtcNow.AddHours(7).Date;
+        DateTime vnToday = _clock.HotelToday;
         DateTime to = (request.ToDate ?? vnToday).Date;
         DateTime from = (request.FromDate ?? to.AddDays(-29)).Date;
         if (from > to) (from, to) = (to, from);

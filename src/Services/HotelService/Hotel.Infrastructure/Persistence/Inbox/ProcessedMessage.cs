@@ -1,4 +1,4 @@
-﻿namespace Hotel.Domain.Entities;
+namespace Hotel.Infrastructure.Persistence.Inbox;
 
 public class ProcessedMessage
 {

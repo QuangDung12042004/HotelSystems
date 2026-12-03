@@ -1,4 +1,5 @@
-﻿using Hotel.Domain.Enums;
+﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Domain.Enums;
 using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
 using MediatR;
@@ -6,22 +7,45 @@ using MediatR;
 namespace Hotel.Application.Features.Bookings.Commands
 {
     public record CancelBookingCommand(Guid BookingId) : IRequest;
+
     public class CancelBookingCommandHandler : IRequestHandler<CancelBookingCommand>
     {
         private readonly IUnitOfWork _unitOfWork;
-        public CancelBookingCommandHandler(IUnitOfWork unitOfWork)
+        private readonly IClock _clock;
+        private readonly IBookingNotificationService? _notificationService;
+
+        public CancelBookingCommandHandler(
+            IUnitOfWork unitOfWork,
+            IClock clock,
+            IBookingNotificationService? notificationService = null)
         {
             _unitOfWork = unitOfWork;
+            _clock = clock;
+            _notificationService = notificationService;
         }
+
         public async Task Handle(CancelBookingCommand request, CancellationToken cancellationToken)
         {
             var booking = await _unitOfWork.Bookings.GetByIdAsync(request.BookingId, cancellationToken)
                 ?? throw new DomainException($"Không tìm thấy đơn đặt phòng {request.BookingId}.");
             if (booking.Status == BookingStatus.CheckedIn)
                 throw new DomainException("Khách đã nhận phòng, vui lòng làm thủ tục Check-out thay vì hủy đơn.");
-            booking.CancelBooking();
-            _unitOfWork.Bookings.Update(booking);
+
+            booking.CancelBooking(_clock.UtcNow);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (_notificationService is not null && booking.GuestId.HasValue)
+            {
+                var guest = await _unitOfWork.Guests.GetByIdAsync(booking.GuestId.Value, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(guest?.Email))
+                {
+                    await _notificationService.QueueBookingCancelledAsync(
+                        guest.Email,
+                        booking,
+                        "Đơn được hủy bởi bộ phận lễ tân theo yêu cầu",
+                        cancellationToken);
+                }
+            }
         }
     }
 }

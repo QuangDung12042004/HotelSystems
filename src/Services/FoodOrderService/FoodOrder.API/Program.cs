@@ -18,6 +18,7 @@ builder.Services.AddDbContext<PosDbContext>(options =>
 
 // 2. Đăng ký RabbitMQ Producer dưới dạng Singleton (quản lý chung 1 TCP Connection)
 builder.Services.AddSingleton<IRabbitMqProducer, RabbitMqProducer>();
+builder.Services.AddHttpClient<IHotelChargeFallbackClient, HotelChargeFallbackClient>();
 // 3. Cấu hình xác thực JWT phi trạng thái (dùng chung SecretKey với Hotel.API)
 string secretKey = builder.Configuration["JwtSettings:SecretKey"]
     ?? throw new InvalidOperationException("Thiếu cấu hình JwtSettings:SecretKey.");

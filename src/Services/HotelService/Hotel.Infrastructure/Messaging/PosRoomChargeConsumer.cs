@@ -1,7 +1,5 @@
-﻿using Hotel.Domain.Entities;
+﻿using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Exceptions;
-using Hotel.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -21,6 +19,12 @@ public class PosRoomChargeConsumer : BackgroundService
     private const string DeadLetterExchangeName = "asa_pms.pos.dlx";
     private const string DeadLetterQueueName = "pos_room_charges_dlq";
     private const string DeadLetterRoutingKey = "pos.order.charged.dead";
+    private static readonly TimeSpan[] RetryDelays =
+    [
+        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2)
+    ];
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -29,6 +33,7 @@ public class PosRoomChargeConsumer : BackgroundService
 
     private IConnection? _connection;
     private IModel? _channel;
+    private CancellationToken _stoppingToken;
 
     public PosRoomChargeConsumer(
         IServiceScopeFactory scopeFactory,
@@ -42,6 +47,8 @@ public class PosRoomChargeConsumer : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _stoppingToken = stoppingToken;
+
         // Vòng lặp retry nhẹ để Hotel.API vẫn khởi động được nếu RabbitMQ chưa bật kịp
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -56,6 +63,7 @@ public class PosRoomChargeConsumer : BackgroundService
             }
             catch (Exception ex)
             {
+                CloseResources();
                 _logger.LogWarning(ex, "Chưa kết nối được RabbitMQ, thử lại sau 5 giây...");
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }
@@ -70,6 +78,8 @@ public class PosRoomChargeConsumer : BackgroundService
             Port = int.Parse(_configuration["RabbitMq:Port"] ?? "5672"),
             UserName = _configuration["RabbitMq:UserName"] ?? "guest",
             Password = _configuration["RabbitMq:Password"] ?? "guest",
+            AutomaticRecoveryEnabled = true,
+            NetworkRecoveryInterval = TimeSpan.FromSeconds(5),
             DispatchConsumersAsync = true
         };
 
@@ -97,77 +107,105 @@ public class PosRoomChargeConsumer : BackgroundService
     {
         string rawJson = Encoding.UTF8.GetString(ea.Body.ToArray());
 
+        PosOrderChargedEvent? evt;
         try
         {
-            var evt = JsonSerializer.Deserialize<PosOrderChargedEvent>(rawJson, JsonOptions);
-            if (evt is null)
-            {
-                _logger.LogWarning("Gói tin POS không hợp lệ, chuyển sang DLQ: {Json}", rawJson);
-                PublishToDeadLetterQueue(ea, "InvalidNullPayload");
-                _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
-                return;
-            }
-
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<HotelDbContext>();
-
-            // 1. Kiểm tra Idempotency (chống cộng trùng tiền)
-            bool alreadyProcessed = await db.ProcessedMessages
-                .AnyAsync(m => m.EventId == evt.EventId || m.OrderId == evt.OrderId);
-
-            if (alreadyProcessed)
-            {
-                _logger.LogWarning("Đơn POS {OrderCode} (EventId={EventId}) đã được xử lý trước đó. Bỏ qua.",
-                    evt.OrderCode, evt.EventId);
-                _channel!.BasicAck(ea.DeliveryTag, multiple: false);
-                return;
-            }
-
-            // 2. Mở Transaction cộng tiền vào Booking + ghi vết ProcessedMessages nguyên tử
-            await using var tx = await db.Database.BeginTransactionAsync();
-
-            var booking = await db.Bookings.FirstOrDefaultAsync(b => b.Id == evt.BookingId);
-            if (booking is null)
-            {
-                _logger.LogWarning("Không tìm thấy Booking {BookingId} cho đơn POS {OrderCode}.",
-                    evt.BookingId, evt.OrderCode);
-                PublishToDeadLetterQueue(ea, $"BookingNotFound:{evt.BookingId}");
-                _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
-                return;
-            }
-
-            booking.AddPosCharge(evt.TotalAmount);
-            db.ProcessedMessages.Add(new ProcessedMessage(
-                evt.EventId, evt.OrderId, evt.OrderCode, evt.BookingId, evt.TotalAmount));
-
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-
-            // 3. Xác nhận ACK chỉ sau khi DB đã Commit thành công
-            _channel!.BasicAck(ea.DeliveryTag, multiple: false);
-            _logger.LogInformation(
-                "Đã cộng {Amount}đ từ đơn {OrderCode} vào Booking {BookingCode} (Tổng mới: {Total}đ).",
-                evt.TotalAmount, evt.OrderCode, booking.BookingCode, booking.TotalAmount);
+            evt = JsonSerializer.Deserialize<PosOrderChargedEvent>(rawJson, JsonOptions);
         }
         catch (JsonException jsonEx)
         {
             _logger.LogWarning(jsonEx, "JSON thông điệp POS sai định dạng, chuyển sang DLQ.");
             PublishToDeadLetterQueue(ea, $"MalformedJson:{jsonEx.Message}");
             _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
+            return;
         }
-        catch (DomainException domainEx)
+
+        if (evt is null)
         {
-            // Lỗi nghiệp vụ (VD: khách đã Check-out) -> chuyển DLQ, không requeue vô hạn
-            _logger.LogWarning("Từ chối cộng phí POS: {Message}", domainEx.Message);
-            PublishToDeadLetterQueue(ea, $"DomainRejected:{domainEx.Message}");
+            _logger.LogWarning("Gói tin POS không hợp lệ, chuyển sang DLQ: {Json}", rawJson);
+            PublishToDeadLetterQueue(ea, "InvalidNullPayload");
             _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
+            return;
         }
-        catch (Exception ex)
+
+        Exception? lastTransientEx = null;
+        int maxAttempts = RetryDelays.Length + 1;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            // Lỗi hạ tầng / xung đột RowVersion tạm thời -> requeue để RabbitMQ thử lại
-            _logger.LogError(ex, "Lỗi tạm thời khi xử lý message POS, trả lại hàng đợi.");
-            _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: true);
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var syncService = scope.ServiceProvider.GetRequiredService<IPosChargeSyncService>();
+
+                var result = await syncService.ApplyPosRoomChargeAsync(
+                    new PosChargeSyncInput(
+                        evt.EventId,
+                        evt.OrderId,
+                        evt.OrderCode,
+                        evt.BookingId,
+                        evt.RoomNumber,
+                        evt.TotalAmount,
+                        evt.OccurredAtUtc),
+                    _stoppingToken);
+
+                _channel!.BasicAck(ea.DeliveryTag, multiple: false);
+
+                if (result.AlreadyProcessed)
+                {
+                    _logger.LogWarning("Đơn POS {OrderCode} (EventId={EventId}) đã được xử lý trước đó. Bỏ qua.",
+                        evt.OrderCode, evt.EventId);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Đã cộng {Amount}đ từ đơn {OrderCode} vào Booking {BookingCode} (Tổng mới: {Total}đ).",
+                        evt.TotalAmount, evt.OrderCode, result.BookingCode, result.NewTotalAmount);
+                }
+                return;
+            }
+            catch (DomainException domainEx)
+            {
+                // Lỗi nghiệp vụ (VD: khách đã Check-out) -> chuyển thẳng DLQ, không retry
+                _logger.LogWarning("Từ chối cộng phí POS: {Message}", domainEx.Message);
+                PublishToDeadLetterQueue(ea, $"DomainRejected:{domainEx.Message}");
+                _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
+                return;
+            }
+            catch (OperationCanceledException) when (_stoppingToken.IsCancellationRequested)
+            {
+                _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: true);
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastTransientEx = ex;
+                if (attempt < maxAttempts)
+                {
+                    TimeSpan delay = RetryDelays[attempt - 1];
+                    _logger.LogWarning(
+                        ex,
+                        "Lỗi tạm thời khi xử lý message POS {OrderCode} (lần {Attempt}/{MaxAttempts}), đợi {DelayMs}ms trước khi thử lại.",
+                        evt.OrderCode, attempt, maxAttempts, delay.TotalMilliseconds);
+                    try
+                    {
+                        await Task.Delay(delay, _stoppingToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: true);
+                        return;
+                    }
+                }
+            }
         }
+
+        _logger.LogError(
+            lastTransientEx,
+            "Đã hết {MaxAttempts} lần thử lại cho message POS {OrderCode}, chuyển sang DLQ.",
+            maxAttempts, evt.OrderCode);
+        PublishToDeadLetterQueue(ea, $"TransientExhausted:{lastTransientEx?.Message}");
+        _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
     }
 
     private void PublishToDeadLetterQueue(BasicDeliverEventArgs ea, string reason)
@@ -196,12 +234,20 @@ public class PosRoomChargeConsumer : BackgroundService
             reason);
     }
 
+    private void CloseResources()
+    {
+        try { _channel?.Close(); } catch { }
+        _channel?.Dispose();
+        _channel = null;
+
+        try { _connection?.Close(); } catch { }
+        _connection?.Dispose();
+        _connection = null;
+    }
+
     public override void Dispose()
     {
-        _channel?.Close();
-        _channel?.Dispose();
-        _connection?.Close();
-        _connection?.Dispose();
+        CloseResources();
         base.Dispose();
     }
 }

@@ -3,9 +3,11 @@ using Hotel.Domain.Interfaces;
 using Hotel.Infrastructure.Authentication;
 using Hotel.Infrastructure.BackgroundJobs;
 using Hotel.Infrastructure.Messaging;
+using Hotel.Infrastructure.Notifications;
 using Hotel.Infrastructure.Persistence;
 using Hotel.Infrastructure.Persistence.DapperQueries;
 using Hotel.Infrastructure.Persistence.Repositories;
+using Hotel.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,16 +26,29 @@ public static class DependencyInjection
             options.UseSqlServer(connectionString));
 
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+        services.AddScoped<IRoomTypeRepository, RoomTypeRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IBookingRepository, BookingRepository>();
-        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IGuestRepository, GuestRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 
         services.AddScoped<IRoomReadRepository, RoomReadRepository>();
         services.AddScoped<IBookingReadRepository, BookingReadRepository>();
+        services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IReportReadRepository, ReportReadRepository>();
+        services.AddScoped<IPosChargeSyncService, PosChargeSyncService>();
+
+        // Hàng đợi gửi Email bất đồng bộ (Singleton chung cho cả IEmailService và HostedService)
+        services.AddSingleton<BackgroundEmailService>();
+        services.AddSingleton<IEmailService>(sp => sp.GetRequiredService<BackgroundEmailService>());
+        services.AddSingleton<IEmailStatusReader>(sp => sp.GetRequiredService<BackgroundEmailService>());
+        services.AddSingleton<IBookingNotificationService, BookingNotificationService>();
+        services.AddHostedService(sp => sp.GetRequiredService<BackgroundEmailService>());
+
         services.AddHostedService<PosRoomChargeConsumer>();
         services.AddHostedService<NoShowCancellationWorker>();
 

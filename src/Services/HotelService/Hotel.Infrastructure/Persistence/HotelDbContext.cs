@@ -1,4 +1,5 @@
 ﻿using Hotel.Domain.Entities;
+using Hotel.Infrastructure.Persistence.Inbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hotel.Infrastructure.Persistence
@@ -11,7 +12,11 @@ namespace Hotel.Infrastructure.Persistence
         public DbSet<RoomType> RoomTypes => Set<RoomType>();
         public DbSet<Room> Rooms => Set<Room>();
         public DbSet<Booking> Bookings => Set<Booking>();
+        public DbSet<FolioItem> FolioItems => Set<FolioItem>();
+        public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<Guest> Guests => Set<Guest>();
         public DbSet<AppUser> Users => Set<AppUser>();
+        public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
         public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

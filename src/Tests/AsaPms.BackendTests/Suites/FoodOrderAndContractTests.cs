@@ -255,6 +255,24 @@ public static class FoodOrderAndContractTests
                 "BookingsController must dispatch CancelPublicBookingCommand");
         });
 
+        t.Test("Gateway & API Contract: /api/guests CRM endpoints and YARP guests-route are wired", () =>
+        {
+            string? srcRoot = FindSrcRoot();
+            Assert.True(srcRoot is not null, "Could not locate ASA src root directory.");
+
+            string gatewayConfigPath = Path.Combine(srcRoot!, "ApiGateway", "appsettings.json");
+            using var doc = JsonDocument.Parse(File.ReadAllText(gatewayConfigPath));
+            var routes = doc.RootElement.GetProperty("ReverseProxy").GetProperty("Routes");
+            Assert.True(
+                routes.TryGetProperty("guests-route", out var guestsRoute),
+                "Missing YARP route 'guests-route' in ApiGateway/appsettings.json");
+            Assert.Equal("hotel-cluster", guestsRoute.GetProperty("ClusterId").GetString());
+            Assert.Equal("/api/guests/{**catch-all}", guestsRoute.GetProperty("Match").GetProperty("Path").GetString());
+
+            string guestsControllerPath = Path.Combine(srcRoot!, "Services", "HotelService", "Hotel.API", "Controllers", "GuestsController.cs");
+            Assert.True(File.Exists(guestsControllerPath), "GuestsController.cs must exist.");
+        });
+
         return Task.CompletedTask;
     }
 
