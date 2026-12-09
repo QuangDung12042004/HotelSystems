@@ -1,4 +1,5 @@
 ﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
 using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
@@ -13,15 +14,18 @@ namespace Hotel.Application.Features.Bookings.Commands
         private readonly IUnitOfWork _unitOfWork;
         private readonly IClock _clock;
         private readonly IBookingNotificationService? _notificationService;
+        private readonly ICurrentUserService? _currentUser;
 
         public CancelBookingCommandHandler(
             IUnitOfWork unitOfWork,
             IClock clock,
-            IBookingNotificationService? notificationService = null)
+            IBookingNotificationService? notificationService = null,
+            ICurrentUserService? currentUser = null)
         {
             _unitOfWork = unitOfWork;
             _clock = clock;
             _notificationService = notificationService;
+            _currentUser = currentUser;
         }
 
         public async Task Handle(CancelBookingCommand request, CancellationToken cancellationToken)
@@ -32,6 +36,14 @@ namespace Hotel.Application.Features.Bookings.Commands
                 throw new DomainException("Khách đã nhận phòng, vui lòng làm thủ tục Check-out thay vì hủy đơn.");
 
             booking.CancelBooking(_clock.UtcNow);
+            await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                _currentUser?.UserName,
+                _currentUser?.Role,
+                "BookingCancelled",
+                "Booking",
+                booking.BookingCode,
+                $"Hủy đơn đặt phòng {booking.BookingCode} ({booking.GuestName}).",
+                occurredAtUtc: _clock.UtcNow), cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (_notificationService is not null && booking.GuestId.HasValue)

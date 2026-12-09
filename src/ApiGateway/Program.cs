@@ -75,17 +75,22 @@ builder.Services.AddRateLimiter(options =>
             cancellationToken);
     };
 
-    // Chính sách nghiêm ngặt cho API Đăng nhập/Đăng ký: tối đa 5 request / phút / IP
+    // Chính sách nghiêm ngặt cho API nhạy cảm (Auth / Public Booking): tối đa 5 request / phút / IP / endpoint
+    // Phân vùng theo IP + Path để đăng nhập (/api/auth/login) không ăn mất quota của đặt phòng/cọc công khai
     options.AddPolicy("strict-auth", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    {
+        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        string path = httpContext.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? string.Empty;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{ip}:{path}",
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 5,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0
-            }));
+            });
+    });
 
     // Chính sách tiêu chuẩn cho API Nghiệp vụ (Rooms, Bookings, POS): tối đa 60 request / phút / IP
     options.AddPolicy("standard-api", httpContext =>

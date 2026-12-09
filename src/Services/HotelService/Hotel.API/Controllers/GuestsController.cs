@@ -10,7 +10,6 @@ namespace Hotel.API.Controllers;
 
 [ApiController]
 [Route("api/guests")]
-[Authorize(Roles = "Admin,Manager,Receptionist")]
 public class GuestsController : ControllerBase
 {
     private readonly ISender _sender;
@@ -58,6 +57,7 @@ public class GuestsController : ControllerBase
         return Ok(bookings);
     }
 
+    [Authorize(Roles = "Admin,Manager,Receptionist")]
     [HttpGet]
     public async Task<IActionResult> GetGuests(
         [FromQuery] string? q = null,
@@ -67,6 +67,7 @@ public class GuestsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Roles = "Admin,Manager,Receptionist")]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetGuestById(
         Guid id,
@@ -92,6 +93,7 @@ public class GuestsController : ControllerBase
         bool IsVip = false,
         string? Notes = null);
 
+    [Authorize(Roles = "Admin,Manager,Receptionist")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> UpdateGuest(
         Guid id,

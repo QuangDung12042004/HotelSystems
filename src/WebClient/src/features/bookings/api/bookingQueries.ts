@@ -6,13 +6,28 @@ import { ROOM_RACK_KEY } from '../../rooms/api/roomQueries';
 import {
   BookingFolioDto,
   BookingSummaryItem,
+  BookingTimelineItem,
   FolioItemType,
   PaymentMethod,
   PaymentType,
 } from '../types/booking.types';
 
 export const BOOKINGS_KEY = ['bookings'] as const;
+export const BOOKING_TIMELINE_KEY = ['booking-timeline'] as const;
 export const BOOKING_FOLIO_KEY = ['booking-folio'] as const;
+
+export const useBookingTimelineQuery = (fromDate: string, toDate: string) => {
+  return useQuery({
+    queryKey: [...BOOKING_TIMELINE_KEY, fromDate, toDate],
+    enabled: Boolean(fromDate && toDate),
+    queryFn: async (): Promise<BookingTimelineItem[]> => {
+      const res = await axiosClient.get<BookingTimelineItem[]>('/bookings/timeline', {
+        params: { from: fromDate, to: toDate },
+      });
+      return res.data;
+    },
+  });
+};
 
 export const useBookingsQuery = (status: number | null, keyword: string) => {
   return useQuery({
@@ -37,6 +52,7 @@ export const useConfirmBookingMutation = () => {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       dispatch(
@@ -76,6 +92,7 @@ export const useVerifyBookingPaymentMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       dispatch(
         pushToast({
@@ -118,6 +135,7 @@ export const useRejectBookingPaymentMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       dispatch(
         pushToast({
           variant: 'info',
@@ -163,6 +181,7 @@ export const useCheckInBookingMutation = () => {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: ['guests-crm'] });
       dispatch(
@@ -195,6 +214,7 @@ export const useCancelBookingMutation = () => {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       dispatch(
         pushToast({
@@ -235,6 +255,7 @@ export const useExtendBookingHoldMutation = () => {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       dispatch(
         pushToast({
           variant: 'success',
@@ -292,6 +313,7 @@ export const useAddFolioItemMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       dispatch(
         pushToast({
@@ -341,6 +363,7 @@ export const useRecordPaymentMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       dispatch(
         pushToast({
@@ -389,6 +412,7 @@ export const useChangeRoomMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       dispatch(
         pushToast({
@@ -428,6 +452,7 @@ export const useExtendStayMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       dispatch(
         pushToast({
@@ -473,6 +498,7 @@ export const useEarlyCheckOutMutation = () => {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+      queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
       queryClient.invalidateQueries({ queryKey: [...BOOKING_FOLIO_KEY, vars.bookingId] });
       dispatch(
         pushToast({

@@ -108,6 +108,8 @@ export const BookingsWorkspaceView: React.FC<BookingsWorkspaceViewProps> = ({
   const [stayOpTarget, setStayOpTarget] = useState<StayOperationTarget | null>(null);
 
   const bookingsQuery = useBookingsQuery(statusFilter, keyword);
+  const pendingBookingsQuery = useBookingsQuery(BookingStatus.Pending, '');
+  const pendingCount = pendingBookingsQuery.data?.length ?? 0;
   const confirmMutation = useConfirmBookingMutation();
   const checkInMutation = useCheckInBookingMutation();
   const cancelMutation = useCancelBookingMutation();
@@ -186,13 +188,18 @@ export const BookingsWorkspaceView: React.FC<BookingsWorkspaceViewProps> = ({
               key={tab.label}
               type="button"
               onClick={() => setStatusFilter(tab.value)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
                 statusFilter === tab.value
                   ? 'bg-obsidian-900 text-champagne-200 shadow-sm'
                   : 'bg-ivory-100 text-slate-600 hover:bg-ivory-200'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.value === BookingStatus.Pending && pendingCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white leading-none">
+                  {pendingCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -221,6 +228,25 @@ export const BookingsWorkspaceView: React.FC<BookingsWorkspaceViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Pending Online Bookings Realtime Banner */}
+      {statusFilter !== BookingStatus.Pending && pendingCount > 0 && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-amber-950">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+            <span>
+              Có <strong>{pendingCount} đơn đặt phòng trực tuyến</strong> đang chờ lễ tân duyệt hoặc đối soát cọc VietQR.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusFilter(BookingStatus.Pending)}
+            className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
+          >
+            Xem tab Chờ duyệt →
+          </button>
+        </div>
+      )}
 
       {/* Table */}
       <div className="bg-white rounded-2xl border border-ivory-200 shadow-soft overflow-hidden">

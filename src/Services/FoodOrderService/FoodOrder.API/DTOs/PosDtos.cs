@@ -47,6 +47,38 @@ public record PosTopDishDto(
     int TotalQuantity,
     decimal TotalRevenue);
 
+public record PosOrderFilterRequest(
+    PosOrderStatus? Status = null,
+    PosPaymentMethod? PaymentMethod = null,
+    string? Search = null,
+    DateTime? From = null,
+    DateTime? To = null,
+    int Limit = 50);
+
+public record CreatePosOrderResponse(
+    Guid Id,
+    string OrderCode,
+    decimal SubTotal,
+    decimal DiscountAmount,
+    decimal TotalAmount,
+    PosOrderStatus Status,
+    string PaymentMethod,
+    string SyncStatus,
+    string SyncChannel,
+    string? Warning);
+
+public record RetrySyncOrderResult(
+    bool Succeeded,
+    string OrderCode,
+    string SyncStatus,
+    string? SyncChannel,
+    string? Message = null);
+
+public record RetryAllFailedOrdersResponse(
+    int Total,
+    int Succeeded,
+    int Failed);
+
 public record PosSummaryResponse(
     DateTime FromDateVn,
     DateTime ToDateVn,

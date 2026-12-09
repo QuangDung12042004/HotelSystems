@@ -41,6 +41,10 @@ const BOOKING_STATUS_LABEL: Record<BookingStatus, { label: string; cls: string }
     label: 'Đã hủy',
     cls: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
   },
+  [BookingStatus.NoShow]: {
+    label: 'Không đến (No-show)',
+    cls: 'bg-orange-50 text-orange-800 ring-1 ring-orange-200',
+  },
 };
 
 export const GuestsWorkspaceView: React.FC = () => {

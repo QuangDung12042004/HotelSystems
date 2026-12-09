@@ -4,13 +4,16 @@ import { RoomRackItem, RoomTypeOption } from '../features/rooms/types/room.types
 export type RoomViewMode = 'grid' | 'floor' | 'table';
 export type AppSection =
   | 'rack'
+  | 'timeline'
   | 'active-stays'
   | 'bookings'
   | 'guests'
   | 'room-types'
   | 'pos'
   | 'staff'
-  | 'reports';
+  | 'reports'
+  | 'promos'
+  | 'audit-logs';
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
 export interface ToastItem {
@@ -31,6 +34,7 @@ interface UiState {
   isRegisterStaffModalOpen: boolean;
 
   checkInRoom: RoomRackItem | null;
+  checkInPresetDate: string | null;
   checkOutRoom: RoomRackItem | null;
   selectedRoomDetail: RoomRackItem | null;
 
@@ -62,6 +66,7 @@ const initialState: UiState = {
   isRegisterStaffModalOpen: false,
 
   checkInRoom: null,
+  checkInPresetDate: null,
   checkOutRoom: null,
   selectedRoomDetail: null,
 
@@ -119,9 +124,18 @@ const uiSlice = createSlice({
 
     openCheckInModal: (state, action: PayloadAction<RoomRackItem>) => {
       state.checkInRoom = action.payload;
+      state.checkInPresetDate = null;
+    },
+    openCheckInModalWithDate: (
+      state,
+      action: PayloadAction<{ room: RoomRackItem; checkInDate: string }>
+    ) => {
+      state.checkInRoom = action.payload.room;
+      state.checkInPresetDate = action.payload.checkInDate;
     },
     closeCheckInModal: (state) => {
       state.checkInRoom = null;
+      state.checkInPresetDate = null;
     },
 
     openCheckOutModal: (state, action: PayloadAction<RoomRackItem>) => {
@@ -174,6 +188,7 @@ export const {
   openRegisterStaffModal,
   closeRegisterStaffModal,
   openCheckInModal,
+  openCheckInModalWithDate,
   closeCheckInModal,
   openCheckOutModal,
   closeCheckOutModal,

@@ -1,5 +1,6 @@
 ﻿using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
+using Hotel.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -130,6 +131,35 @@ public static class DbInitializer
                 }
             }
             await context.SaveChangesAsync();
+
+            // 4. Seed 2 mã giảm giá mẫu nếu bảng PromoCodes chưa có dữ liệu
+            if (!await context.PromoCodes.IgnoreQueryFilters().AnyAsync())
+            {
+                DateTime nowUtc = DateTime.UtcNow;
+                await context.PromoCodes.AddRangeAsync(
+                    new PromoCode(
+                        code: "ASA10",
+                        description: "Giảm 10% tối đa 500.000đ cho đơn từ 1.000.000đ",
+                        discountType: DiscountType.Percent,
+                        discountValue: 10m,
+                        maxDiscountAmount: 500000m,
+                        minOrderAmount: 1000000m,
+                        validFromUtc: nowUtc.AddDays(-7),
+                        validToUtc: nowUtc.AddYears(1),
+                        maxUses: 0),
+                    new PromoCode(
+                        code: "WELCOME200K",
+                        description: "Tặng ngay 200.000đ cho khách đặt phòng từ 1.500.000đ",
+                        discountType: DiscountType.FixedAmount,
+                        discountValue: 200000m,
+                        maxDiscountAmount: null,
+                        minOrderAmount: 1500000m,
+                        validFromUtc: nowUtc.AddDays(-7),
+                        validToUtc: nowUtc.AddYears(1),
+                        maxUses: 200));
+                await context.SaveChangesAsync();
+                logger.LogInformation("Đã khởi tạo 2 mã giảm giá mẫu: ASA10, WELCOME200K.");
+            }
         }
         catch (Exception ex)
         {

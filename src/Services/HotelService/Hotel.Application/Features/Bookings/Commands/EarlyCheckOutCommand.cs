@@ -35,15 +35,18 @@ internal sealed class EarlyCheckOutCommandHandler : IRequestHandler<EarlyCheckOu
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
     private readonly IBookingNotificationService? _notificationService;
+    private readonly IRealtimeNotifier? _realtimeNotifier;
 
     public EarlyCheckOutCommandHandler(
         IUnitOfWork unitOfWork,
         IClock clock,
-        IBookingNotificationService? notificationService = null)
+        IBookingNotificationService? notificationService = null,
+        IRealtimeNotifier? realtimeNotifier = null)
     {
         _unitOfWork = unitOfWork;
         _clock = clock;
         _notificationService = notificationService;
+        _realtimeNotifier = realtimeNotifier;
     }
 
     public async Task Handle(EarlyCheckOutCommand request, CancellationToken cancellationToken)
@@ -104,7 +107,32 @@ internal sealed class EarlyCheckOutCommandHandler : IRequestHandler<EarlyCheckOu
         booking.CheckOutGuest(request.AllowUnpaidCheckOut, _clock.UtcNow);
         room.CheckOut();
 
+        if (request.AllowUnpaidCheckOut)
+        {
+            await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                staff,
+                request.RecordedByRole ?? "Manager",
+                "UnpaidCheckOutAllowed",
+                "Booking",
+                booking.BookingCode,
+                $"Cho phép trả phòng sớm công nợ đơn {booking.BookingCode} với số dư còn lại {booking.BalanceDue:N0}đ.",
+                occurredAtUtc: _clock.UtcNow), cancellationToken);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (_realtimeNotifier is not null)
+        {
+            await _realtimeNotifier.NotifyBookingChangedAsync(
+                booking.BookingCode,
+                "CheckedOut",
+                $"Khách {booking.GuestName} đã trả phòng sớm P.{room.RoomNumber}.",
+                cancellationToken);
+            await _realtimeNotifier.NotifyRoomRackChangedAsync(
+                room.RoomNumber,
+                room.Status.ToString(),
+                cancellationToken);
+        }
 
         if (_notificationService is not null && booking.GuestId.HasValue)
         {

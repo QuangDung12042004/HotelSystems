@@ -147,3 +147,19 @@ export interface BookingSummaryItem {
   holdExtensionMinutes: number;
   holdNote?: string | null;
 }
+
+export interface BookingTimelineItem {
+  bookingId: string;
+  bookingCode: string;
+  roomId: string;
+  guestName: string;
+  guestPhone: string;
+  checkInDate: string;
+  checkOutDate: string;
+  status: BookingStatus;
+  statusName: string;
+  totalAmount: number;
+  paidAmount: number;
+  pendingDepositAmount: number;
+  balanceDue: number;
+}

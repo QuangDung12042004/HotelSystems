@@ -15,13 +15,26 @@ namespace Hotel.Application.Features.Auth.Commands
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IPasswordHasher _passwordHasher;
-        public RegisterUserCommandHandler(IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+        private readonly ICurrentUserService? _currentUser;
+
+        public RegisterUserCommandHandler(
+            IUnitOfWork unitOfWork,
+            IPasswordHasher passwordHasher,
+            ICurrentUserService? currentUser = null)
         {
             _unitOfWork = unitOfWork;
             _passwordHasher = passwordHasher;
+            _currentUser = currentUser;
         }
         public async Task<Guid> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
         {
+            if (!string.IsNullOrWhiteSpace(_currentUser?.Role)
+                && !string.Equals(_currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(request.Role?.Trim(), "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnauthorizedAccessException("Chỉ tài khoản Admin mới có quyền tạo tài khoản vai trò Admin.");
+            }
+
             if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
             {
                 throw new DomainException("Mật khẩu phải có ít nhất 6 ký tự.");

@@ -69,9 +69,18 @@ const tryRefreshSession = async (): Promise<StoredAuthPayload | null> => {
   return activeRefreshPromise;
 };
 
-// Request Interceptor: Tự động đính kèm JWT Token vào mọi API
+// Request Interceptor: Tự động đính kèm JWT Token nhân viên (chỉ khi request chưa có Authorization riêng như Guest token)
 axiosClient.interceptors.request.use(
   (config) => {
+    const hasExplicitAuth = Boolean(
+      config.headers?.Authorization ||
+        (typeof (config.headers as { get?: (name: string) => unknown } | undefined)?.get === 'function' &&
+          (config.headers as { get: (name: string) => unknown }).get('Authorization'))
+    );
+    if (hasExplicitAuth) {
+      return config;
+    }
+
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (raw) {
       try {
@@ -97,8 +106,12 @@ axiosClient.interceptors.response.use(
     const originalConfig = error.config as RetryableRequestConfig | undefined;
     const requestUrl = String(originalConfig?.url ?? '');
 
-    const isAuthEndpoint =
+    const isLoginOrGuestEndpoint =
       requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/guests/public/');
+
+    const isAuthEndpoint =
+      isLoginOrGuestEndpoint ||
       requestUrl.includes('/auth/refresh') ||
       requestUrl.includes('/auth/logout');
 
@@ -115,6 +128,13 @@ axiosClient.interceptors.response.use(
     }
 
     if (status === 401) {
+      // Không xóa phiên nhân viên và không ghi đè thông báo lỗi gốc khi đăng nhập sai hoặc gọi API Khách hàng
+      if (isLoginOrGuestEndpoint) {
+        return Promise.reject(
+          new Error(data?.message || 'Thông tin đăng nhập không chính xác hoặc phiên đã hết hạn.')
+        );
+      }
+
       localStorage.removeItem(AUTH_STORAGE_KEY);
       window.dispatchEvent(new Event('asa-unauthorized'));
       return Promise.reject(

@@ -13,4 +13,8 @@ public interface IBookingReadRepository
         string bookingCodeOrId,
         string guestPhone,
         CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BookingTimelineItemDto>> GetTimelineAsync(
+        DateTime fromDate,
+        DateTime toDate,
+        CancellationToken cancellationToken = default);
 }

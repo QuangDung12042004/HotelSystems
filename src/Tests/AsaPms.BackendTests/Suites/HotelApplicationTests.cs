@@ -4,11 +4,14 @@ using Hotel.Application;
 using Hotel.Application.Common.Exceptions;
 using Hotel.Application.Common.Interfaces;
 using Hotel.Application.DTOs;
+using Hotel.Application.Features.Audit.Queries;
 using Hotel.Application.Features.Auth.Commands;
 using Hotel.Application.Features.Bookings.Commands;
 using Hotel.Application.Features.Bookings.Queries;
 using Hotel.Application.Features.Guests.Commands;
 using Hotel.Application.Features.Guests.Queries;
+using Hotel.Application.Features.Promos.Commands;
+using Hotel.Application.Features.Promos.Queries;
 using Hotel.Application.Features.Rooms.Commands;
 using Hotel.Application.Features.Users.Commands;
 using Hotel.Domain.Entities;
@@ -52,6 +55,7 @@ public static class HotelApplicationTests
         services.AddSingleton<IBookingReadRepository>(new InMemoryBookingReadRepository(uow));
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IWebhookIdempotencyStore, InMemoryWebhookIdempotencyStore>();
 
         var provider = services.BuildServiceProvider();
         return (provider, provider.GetRequiredService<ISender>(), uow, email, clock);
@@ -527,9 +531,16 @@ public static class HotelApplicationTests
                 Assert.True(!string.IsNullOrWhiteSpace(refreshed.AccessToken));
                 Assert.True(refreshed.RefreshToken != login.RefreshToken);
 
+                // Tái sử dụng token đã xoay vòng -> ném 401 và tự động thu hồi luôn token mới (Reuse Detection)
                 await Assert.ThrowsAsync<UnauthorizedException>(
                     () => sender.Send(new RefreshTokenCommand(login.RefreshToken)),
                     "hết hạn");
+                await Assert.ThrowsAsync<UnauthorizedException>(
+                    () => sender.Send(new RefreshTokenCommand(refreshed.RefreshToken)),
+                    "hết hạn");
+
+                var freshLogin = await sender.Send(new LoginUserCommand("staff01", "pass123"));
+                Assert.True(!string.IsNullOrWhiteSpace(freshLogin.RefreshToken));
 
                 await Assert.ThrowsAsync<DomainException>(
                     () => sender.Send(new ChangePasswordCommand(staffId, "sai_mat_khau", "newpass123")),
@@ -537,7 +548,7 @@ public static class HotelApplicationTests
 
                 await sender.Send(new ChangePasswordCommand(staffId, "pass123", "newpass123"));
                 await Assert.ThrowsAsync<UnauthorizedException>(
-                    () => sender.Send(new RefreshTokenCommand(refreshed.RefreshToken)),
+                    () => sender.Send(new RefreshTokenCommand(freshLogin.RefreshToken)),
                     "hết hạn");
 
                 var reLogin = await sender.Send(new LoginUserCommand("staff01", "newpass123"));
@@ -799,6 +810,137 @@ public static class HotelApplicationTests
             }
         });
 
+        t.TestAsync("Bookings Timeline Query: returns overlapping active bookings, excludes Cancelled/NoShow & guards > 60 days", async () =>
+        {
+            var (provider, sender, uow, _, clock) = CreateHostWithClock(new DateTime(2026, 12, 10, 5, 0, 0, DateTimeKind.Utc));
+            using (provider)
+            {
+                Guid rtId = await sender.Send(new CreateRoomTypeCommand("DLX", "Deluxe", 2, 1_500_000m));
+                Guid roomId = await sender.Send(new CreateRoomCommand("101", 1, rtId, 1_500_000m));
+                DateTime today = clock.HotelToday;
+
+                var activeBooking = await sender.Send(new CreateBookingCommand(
+                    roomId, "Khách Timeline", "0909111001", today, today.AddDays(3), IsPublicOnlineBooking: true));
+                var cancelledBooking = await sender.Send(new CreateBookingCommand(
+                    roomId, "Khách Hủy", "0909111002", today.AddDays(4), today.AddDays(6)));
+                await sender.Send(new CancelBookingCommand(cancelledBooking.Id));
+
+                var timeline = await sender.Send(new GetBookingTimelineQuery(today, today.AddDays(14)));
+                Assert.Equal(1, timeline.Count);
+                Assert.Equal(activeBooking.Id, timeline[0].BookingId);
+
+                await Assert.ThrowsAsync<ValidationException>(
+                    () => sender.Send(new GetBookingTimelineQuery(today, today)),
+                    "sau ngày bắt đầu");
+                await Assert.ThrowsAsync<ValidationException>(
+                    () => sender.Send(new GetBookingTimelineQuery(today, today.AddDays(61))),
+                    "tối đa là 60 ngày");
+            }
+        });
+
+        t.TestAsync("Dynamic Weekend Pricing + PromoCode Redemption + AuditLog + Automated VietQR Webhook", async () =>
+        {
+            var uow = new InMemoryUnitOfWork();
+            var email = new InMemoryEmailService();
+            var clock = new FakeClock(new DateTime(2026, 12, 10, 5, 0, 0, DateTimeKind.Utc));
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["JwtSettings:SecretKey"] = TestSecretKey,
+                    ["JwtSettings:Issuer"] = "ASA_PMS_Hotel",
+                    ["JwtSettings:Audience"] = "ASA_PMS_Clients",
+                    ["JwtSettings:ExpirationMinutes"] = "120"
+                })
+                .Build();
+
+            var services = new ServiceCollection();
+            services.AddApplication();
+            services.AddSingleton<IConfiguration>(config);
+            services.AddSingleton<IClock>(clock);
+            services.AddSingleton<IUnitOfWork>(uow);
+            services.AddSingleton<IEmailService>(email);
+            services.AddSingleton<IBookingNotificationService>(new BookingNotificationService(email, clock));
+            services.AddSingleton<IBookingReadRepository>(new InMemoryBookingReadRepository(uow));
+            services.AddSingleton<IPasswordHasher, PasswordHasher>();
+            services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+            services.AddSingleton<IWebhookIdempotencyStore, InMemoryWebhookIdempotencyStore>();
+            services.AddSingleton<IPricingService>(new TestPricingService(20m)); // +20% đêm T6 & T7
+
+            using var provider = services.BuildServiceProvider();
+            var sender = provider.GetRequiredService<ISender>();
+
+            Guid rtId = await sender.Send(new CreateRoomTypeCommand("DLX", "Deluxe", 2, 1_000_000m));
+            Guid roomId = await sender.Send(new CreateRoomCommand("101", 1, rtId, 1_000_000m));
+
+            await sender.Send(new CreatePromoCodeCommand(
+                "WEEKEND200",
+                "Giảm 200k cuối tuần",
+                DiscountType.FixedAmount,
+                200_000m,
+                null,
+                1_000_000m,
+                clock.UtcNow.AddDays(-1),
+                clock.UtcNow.AddDays(30),
+                MaxUses: 5));
+
+            // 2026-12-10 (Thu) -> 2026-12-12 (Sat): 2 đêm, trong đó 2026-12-11 là Thứ Sáu -> +20% = +200.000đ, trừ voucher -200.000đ -> 2.000.000đ
+            var quote = await sender.Send(new GetStayPriceQuoteQuery(
+                roomId, new DateTime(2026, 12, 10), new DateTime(2026, 12, 12), false, "WEEKEND200"));
+            Assert.Equal(1, quote.WeekendNights);
+            Assert.Equal(200_000m, quote.WeekendSurchargeAmount);
+            Assert.Equal(200_000m, quote.PromoDiscountAmount);
+            Assert.Equal(2_000_000m, quote.FinalTotal);
+
+            var created = await sender.Send(new CreateBookingCommand(
+                roomId,
+                "Khách Cuối Tuần",
+                "0909888999",
+                new DateTime(2026, 12, 10),
+                new DateTime(2026, 12, 12),
+                GuestEmail: "weekend@test.vn",
+                IsPublicOnlineBooking: true,
+                PromoCode: "WEEKEND200"));
+
+            Assert.Equal(2_000_000m, created.TotalAmount);
+            Assert.Equal(BookingStatus.Pending, created.Status);
+
+            var promo = await uow.PromoCodes.GetByCodeAsync("WEEKEND200");
+            Assert.Equal(1, promo!.CurrentUses);
+
+            // Ghi nhận AuditLog khi đổi giá phòng + giảm giá Folio
+            await sender.Send(new UpdateRoomCommand(roomId, rtId, 1, 1_200_000m));
+            await sender.Send(new AddFolioItemCommand(created.Id, FolioItemType.Discount, "Giảm thêm", -100_000m, null, "manager", "Manager"));
+
+            // Khách khai báo cọc 500k -> Webhook VietQR tự động duyệt cọc + tự Confirm đơn
+            await sender.Send(new SubmitPublicDepositCommand(created.BookingCode, "0909888999", 500_000m, PaymentMethod.VietQr, "FT-USER-1"));
+
+            var webhookRes = await sender.Send(new ProcessVietQrWebhookCommand(
+                "SePay",
+                "SEPAY-TX-001",
+                500_000m,
+                $"ASA {created.BookingCode} CHUYEN KHOAN"));
+            Assert.True(webhookRes.Matched);
+            Assert.False(webhookRes.AlreadyProcessed);
+
+            // Gửi trùng Webhook -> idempotent, không cộng tiền lần 2
+            var dupRes = await sender.Send(new ProcessVietQrWebhookCommand(
+                "SePay",
+                "SEPAY-TX-001",
+                500_000m,
+                $"ASA {created.BookingCode} CHUYEN KHOAN"));
+            Assert.True(dupRes.AlreadyProcessed);
+
+            var bookingAfter = await uow.Bookings.GetWithFolioAsync(created.Id);
+            Assert.Equal(BookingStatus.Confirmed, bookingAfter!.Status);
+            Assert.Equal(500_000m, bookingAfter.PaidAmount);
+
+            var auditLogs = await sender.Send(new GetAuditLogsQuery());
+            Assert.True(auditLogs.Any(l => l.Action == "PromoCodeCreated"));
+            Assert.True(auditLogs.Any(l => l.Action == "RoomPriceChanged"));
+            Assert.True(auditLogs.Any(l => l.Action == "FolioDiscountApplied"));
+            Assert.True(auditLogs.Any(l => l.Action == "VietQrWebhookAutoVerified"));
+        });
+
         return Task.CompletedTask;
     }
 
@@ -884,6 +1026,39 @@ public static class HotelApplicationTests
                 HoldExtensionMinutes = matched.HoldExtensionMinutes,
                 HoldNote = matched.HoldNote
             };
+        }
+
+        public async Task<IReadOnlyList<BookingTimelineItemDto>> GetTimelineAsync(
+            DateTime fromDate,
+            DateTime toDate,
+            CancellationToken cancellationToken = default)
+        {
+            DateTime from = fromDate.Date;
+            DateTime to = toDate.Date;
+            var bookings = await _uow.Bookings.GetAllAsync(cancellationToken);
+
+            return bookings
+                .Where(b =>
+                    b.Status != BookingStatus.Cancelled
+                    && b.Status != BookingStatus.NoShow
+                    && b.CheckInDate < to
+                    && b.CheckOutDate > from)
+                .OrderBy(b => b.CheckInDate)
+                .Select(b => new BookingTimelineItemDto(
+                    b.Id,
+                    b.BookingCode,
+                    b.RoomId,
+                    b.GuestName,
+                    b.GuestPhone,
+                    b.CheckInDate,
+                    b.CheckOutDate,
+                    b.Status,
+                    b.Status.ToString(),
+                    b.TotalAmount,
+                    b.PaidAmount,
+                    b.PendingDepositAmount,
+                    b.BalanceDue))
+                .ToList();
         }
 
         private static string NormalizePhone(string phone)

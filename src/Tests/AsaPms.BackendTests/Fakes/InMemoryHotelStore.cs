@@ -112,6 +112,13 @@ public class InMemoryBookingRepository : InMemoryGenericRepository<Booking>, IBo
         return Task.FromResult(booking);
     }
 
+    public Task<Booking?> GetByCodeWithFolioAsync(string bookingCode, CancellationToken cancellationToken = default)
+    {
+        string normalized = bookingCode.Trim().ToUpperInvariant();
+        var booking = Items.FirstOrDefault(b => !b.IsDeleted && b.BookingCode == normalized);
+        return Task.FromResult(booking);
+    }
+
     public Task LockRoomsForBookingAsync(
         IEnumerable<Guid> roomIds,
         CancellationToken cancellationToken = default)
@@ -285,6 +292,108 @@ public class InMemoryEmailService : IEmailService
     }
 }
 
+public class InMemoryAuditLogRepository : InMemoryGenericRepository<AuditLog>, IAuditLogRepository
+{
+    public Task<IReadOnlyList<AuditLog>> SearchAsync(
+        string? action = null,
+        string? keyword = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var query = Items.Where(x => !x.IsDeleted);
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            string a = action.Trim();
+            query = query.Where(x => x.Action == a);
+        }
+        if (fromUtc.HasValue) query = query.Where(x => x.OccurredAtUtc >= fromUtc.Value);
+        if (toUtc.HasValue) query = query.Where(x => x.OccurredAtUtc <= toUtc.Value);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            string kw = keyword.Trim();
+            query = query.Where(x =>
+                x.ActorName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                x.EntityId.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                x.Summary.Contains(kw, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return Task.FromResult<IReadOnlyList<AuditLog>>(
+            query.OrderByDescending(x => x.OccurredAtUtc).Take(Math.Clamp(limit, 1, 200)).ToList());
+    }
+}
+
+public class InMemoryPromoCodeRepository : InMemoryGenericRepository<PromoCode>, IPromoCodeRepository
+{
+    public Task<PromoCode?> GetByCodeAsync(string code, CancellationToken cancellationToken = default)
+    {
+        string normalized = code.Trim().ToUpperInvariant();
+        return Task.FromResult(Items.FirstOrDefault(p => !p.IsDeleted && p.Code == normalized));
+    }
+
+    public Task<bool> IsCodeExistsAsync(string code, CancellationToken cancellationToken = default)
+    {
+        string normalized = code.Trim().ToUpperInvariant();
+        return Task.FromResult(Items.Any(p => !p.IsDeleted && p.Code == normalized));
+    }
+}
+
+public class InMemoryWebhookIdempotencyStore : IWebhookIdempotencyStore
+{
+    private readonly HashSet<string> _keys = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<bool> ExistsAsync(string provider, string externalTransactionId, CancellationToken cancellationToken = default)
+        => Task.FromResult(_keys.Contains($"{provider.Trim()}::{externalTransactionId.Trim()}"));
+
+    public Task RecordAsync(
+        string provider,
+        string externalTransactionId,
+        string? bookingCode,
+        decimal amount,
+        string? rawContent,
+        DateTime processedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        _keys.Add($"{provider.Trim()}::{externalTransactionId.Trim()}");
+        return Task.CompletedTask;
+    }
+}
+
+public class TestPricingService : IPricingService
+{
+    public decimal WeekendSurchargePercent { get; }
+
+    public TestPricingService(decimal weekendSurchargePercent = 0m)
+    {
+        WeekendSurchargePercent = weekendSurchargePercent;
+    }
+
+    public StayPricingBreakdown CalculateStayPricing(decimal basePricePerNight, DateTime checkInDate, DateTime checkOutDate)
+    {
+        DateTime start = checkInDate.Date;
+        DateTime end = checkOutDate.Date;
+        int totalNights = Math.Max(1, (end - start).Days);
+        int weekendNights = 0;
+
+        for (int i = 0; i < totalNights; i++)
+        {
+            DayOfWeek dow = start.AddDays(i).DayOfWeek;
+            if (dow is DayOfWeek.Friday or DayOfWeek.Saturday)
+            {
+                weekendNights++;
+            }
+        }
+
+        decimal baseRoomTotal = totalNights * basePricePerNight;
+        decimal surcharge = (WeekendSurchargePercent > 0m && weekendNights > 0)
+            ? Math.Round(weekendNights * basePricePerNight * (WeekendSurchargePercent / 100m), 0, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        return new StayPricingBreakdown(totalNights, weekendNights, basePricePerNight, baseRoomTotal, WeekendSurchargePercent, surcharge, baseRoomTotal + surcharge);
+    }
+}
+
 public class InMemoryUnitOfWork : IUnitOfWork
 {
     private readonly InMemoryRoomTypeRepository _roomTypes = new();
@@ -293,6 +402,8 @@ public class InMemoryUnitOfWork : IUnitOfWork
     private readonly InMemoryGuestRepository _guests;
     private readonly InMemoryUserRepository _users = new();
     private readonly InMemoryRefreshTokenRepository _refreshTokens;
+    private readonly InMemoryAuditLogRepository _auditLogs = new();
+    private readonly InMemoryPromoCodeRepository _promoCodes = new();
 
     public InMemoryUnitOfWork()
     {
@@ -306,8 +417,12 @@ public class InMemoryUnitOfWork : IUnitOfWork
     public IGuestRepository Guests => _guests;
     public IUserRepository Users => _users;
     public IRefreshTokenRepository RefreshTokens => _refreshTokens;
+    public IAuditLogRepository AuditLogs => _auditLogs;
+    public IPromoCodeRepository PromoCodes => _promoCodes;
 
     public InMemoryBookingRepository BookingStore => _bookings;
+    public InMemoryAuditLogRepository AuditLogStore => _auditLogs;
+    public InMemoryPromoCodeRepository PromoCodeStore => _promoCodes;
 
     public int SaveChangesCount { get; private set; }
     public int BeginTxCount { get; private set; }

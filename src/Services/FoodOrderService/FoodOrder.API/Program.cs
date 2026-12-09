@@ -2,6 +2,7 @@ using FoodOrder.API.Data;
 using FoodOrder.API.Data.Migrations;
 using FoodOrder.API.Messaging;
 using FoodOrder.API.Middleware;
+using FoodOrder.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,8 @@ builder.Services.AddDbContext<PosDbContext>(options =>
 // 2. Đăng ký RabbitMQ Producer dưới dạng Singleton (quản lý chung 1 TCP Connection)
 builder.Services.AddSingleton<IRabbitMqProducer, RabbitMqProducer>();
 builder.Services.AddHttpClient<IHotelChargeFallbackClient, HotelChargeFallbackClient>();
+builder.Services.AddScoped<IPosMenuService, PosMenuService>();
+builder.Services.AddScoped<IPosOrderService, PosOrderService>();
 // 3. Cấu hình xác thực JWT phi trạng thái (dùng chung SecretKey với Hotel.API)
 string secretKey = builder.Configuration["JwtSettings:SecretKey"]
     ?? throw new InvalidOperationException("Thiếu cấu hình JwtSettings:SecretKey.");

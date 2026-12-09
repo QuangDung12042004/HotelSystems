@@ -12,7 +12,7 @@ import {
   GuestBookingFormValues,
   guestBookingSchema,
 } from '../schemas/guestBookingSchema';
-import { useCreateGuestBookingMutation } from '../api/guestQueries';
+import { useCreateGuestBookingMutation, useStayPriceQuoteQuery } from '../api/guestQueries';
 import {
   getRoomVisualProfile,
   GuestBookingReceipt,
@@ -42,6 +42,8 @@ export const GuestBookingModal: React.FC = () => {
   const [confirmedReceipt, setConfirmedReceipt] = useState<GuestBookingReceipt | null>(
     null
   );
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
 
   const today = new Date();
   const tomorrow = new Date(today);
@@ -93,22 +95,41 @@ export const GuestBookingModal: React.FC = () => {
         specialRequests: '',
       });
       setConfirmedReceipt(null);
+      setPromoInput('');
+      setAppliedPromoCode('');
       bookingMutation.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room]);
 
+  const watchIn = watch('checkInDate');
+  const watchOut = watch('checkOutDate');
+  const nights = calculateNights(watchIn, watchOut);
+  const quoteQuery = useStayPriceQuoteQuery(
+    room?.roomId,
+    watchIn,
+    watchOut,
+    Boolean(guestAccount?.isVip),
+    appliedPromoCode,
+    Boolean(room) && !room?.isDemoFallback && nights > 0
+  );
+
   if (!room) return null;
 
   const visual = getRoomVisualProfile(room.roomTypeCode, room.roomTypeName);
-  const watchIn = watch('checkInDate');
-  const watchOut = watch('checkOutDate');
   const watchAdults = Number(watch('guests')) || 1;
   const maxChildren = Math.max(0, room.maxOccupancy - watchAdults);
-  const nights = calculateNights(watchIn, watchOut);
-  const rawTotalAmount = nights * room.basePricePerNight;
-  const vipDiscount = guestAccount?.isVip ? Math.round(rawTotalAmount * 0.1) : 0;
-  const totalAmount = rawTotalAmount - vipDiscount;
+  const quote = quoteQuery.data;
+
+  const rawTotalAmount = quote ? quote.baseRoomTotal : nights * room.basePricePerNight;
+  const weekendSurcharge = quote?.weekendSurchargeAmount ?? 0;
+  const vipDiscount = quote
+    ? quote.vipDiscountAmount
+    : guestAccount?.isVip
+    ? Math.round(rawTotalAmount * 0.1)
+    : 0;
+  const promoDiscount = quote?.promoDiscountAmount ?? 0;
+  const totalAmount = quote ? quote.finalTotal : rawTotalAmount - vipDiscount;
 
   const handleClose = () => {
     setConfirmedReceipt(null);
@@ -132,6 +153,7 @@ export const GuestBookingModal: React.FC = () => {
         adults,
         children,
         specialRequests: values.specialRequests?.trim() || undefined,
+        promoCode: promoDiscount > 0 ? appliedPromoCode : undefined,
       },
       {
         onSuccess: (receipt) => {
@@ -438,7 +460,62 @@ export const GuestBookingModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Price Summary Bar */}
+                {/* Promo Code Input */}
+                {!room.isDemoFallback && (
+                  <div className="rounded-2xl bg-ivory-50 border border-ivory-200 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Nhập mã giảm giá (VD: ASA10, WELCOME200K)"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border border-ivory-300 bg-white text-xs font-mono uppercase outline-none focus:border-obsidian-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAppliedPromoCode(promoInput.trim().toUpperCase())}
+                        className="px-4 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-white text-xs font-bold transition"
+                      >
+                        Áp dụng
+                      </button>
+                      {appliedPromoCode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPromoInput('');
+                            setAppliedPromoCode('');
+                          }}
+                          className="px-3 py-2 rounded-xl bg-white border border-ivory-300 text-xs font-semibold text-slate-600 hover:bg-ivory-100"
+                        >
+                          Bỏ mã
+                        </button>
+                      )}
+                    </div>
+                    {quote?.promoMessage && (
+                      <p
+                        className={`text-[11px] font-semibold ${
+                          promoDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {quote.promoMessage}
+                        {promoDiscount > 0 ? ` (-${formatVnd(promoDiscount)})` : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Weekend Surcharge / VIP / Price Summary Bar */}
+                {weekendSurcharge > 0 && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
+                    <span className="font-semibold">
+                      Phụ thu cuối tuần ({quote?.weekendNights} đêm T6/T7 +{quote?.weekendSurchargePercent}%)
+                    </span>
+                    <span className="font-mono font-bold shrink-0">
+                      +{formatVnd(weekendSurcharge)}
+                    </span>
+                  </div>
+                )}
+
                 {guestAccount?.isVip && (
                   <div className="rounded-xl bg-champagne-100/70 border border-champagne-400/60 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-obsidian-900">
                     <span className="inline-flex items-center gap-1.5 font-bold">
@@ -455,12 +532,15 @@ export const GuestBookingModal: React.FC = () => {
                   <div>
                     <div className="text-xs text-slate-300">
                       Tổng tiền phòng cho <strong className="text-white">{nights} đêm</strong>
-                      {vipDiscount > 0 ? ' (đã áp dụng ưu đãi VIP -10%)' : ''}
+                      {vipDiscount > 0 ? ' · VIP -10%' : ''}
+                      {promoDiscount > 0 ? ` · Mã ${appliedPromoCode}` : ''}
                     </div>
                     <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                      {vipDiscount > 0 ? (
+                      {vipDiscount > 0 || promoDiscount > 0 || weekendSurcharge > 0 ? (
                         <>
-                          Giá gốc <span className="line-through">{formatVnd(rawTotalAmount)}</span> · Có hỗ trợ đặt cọc VietQR ngay sau khi xác nhận
+                          Giá phòng gốc {formatVnd(rawTotalAmount)}
+                          {weekendSurcharge > 0 ? ` + ${formatVnd(weekendSurcharge)} cuối tuần` : ''}
+                          {promoDiscount > 0 ? ` - ${formatVnd(promoDiscount)} voucher` : ''}
                         </>
                       ) : (
                         <>

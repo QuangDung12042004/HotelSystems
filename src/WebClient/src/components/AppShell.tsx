@@ -13,7 +13,7 @@ import {
   toggleSidebar,
 } from '../store/uiSlice';
 import { ROOM_RACK_KEY, ROOM_TYPES_KEY } from '../features/rooms/api/roomQueries';
-import { BOOKINGS_KEY } from '../features/bookings/api/bookingQueries';
+import { BOOKINGS_KEY, BOOKING_TIMELINE_KEY } from '../features/bookings/api/bookingQueries';
 import { GUESTS_CRM_KEY } from '../features/guests/api/guestCrmQueries';
 import {
   POS_ALL_MENU_KEY,
@@ -23,6 +23,8 @@ import {
 } from '../features/pos/api/posQueries';
 import { STAFF_USERS_KEY } from '../features/staff/api/staffQueries';
 import { REVENUE_REPORT_KEY } from '../features/reports/api/reportQueries';
+import { AUDIT_LOGS_KEY } from '../features/audit/api/auditQueries';
+import { PROMOS_KEY } from '../features/promos/api/promoQueries';
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal';
 import { formatFullHeaderDate, getInitials } from '../utils/format';
 import {
@@ -42,6 +44,7 @@ import {
   ReceiptIcon,
   RefreshIcon,
   ShieldIcon,
+  StarIcon,
   UserPlusIcon,
   UsersIcon,
 } from './Icons';
@@ -96,6 +99,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
     queryClient.invalidateQueries({ queryKey: ROOM_TYPES_KEY });
     queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
+    queryClient.invalidateQueries({ queryKey: BOOKING_TIMELINE_KEY });
     queryClient.invalidateQueries({ queryKey: GUESTS_CRM_KEY });
     queryClient.invalidateQueries({ queryKey: POS_MENU_KEY });
     queryClient.invalidateQueries({ queryKey: POS_ALL_MENU_KEY });
@@ -103,6 +107,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     queryClient.invalidateQueries({ queryKey: POS_SUMMARY_KEY });
     queryClient.invalidateQueries({ queryKey: STAFF_USERS_KEY });
     queryClient.invalidateQueries({ queryKey: REVENUE_REPORT_KEY });
+    queryClient.invalidateQueries({ queryKey: AUDIT_LOGS_KEY });
+    queryClient.invalidateQueries({ queryKey: PROMOS_KEY });
   };
 
   const SidebarContent = (
@@ -166,6 +172,22 @@ export const AppShell: React.FC<AppShellProps> = ({
             className={activeSection === 'rack' ? 'text-champagne-400 shrink-0' : 'shrink-0'}
           />
           {!sidebarCollapsed && <span className="truncate">Sơ đồ phòng (Rack)</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => dispatch(setActiveSection('timeline'))}
+          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+            activeSection === 'timeline'
+              ? 'bg-gradient-to-r from-champagne-500/20 to-champagne-500/5 text-champagne-200 ring-1 ring-champagne-500/30'
+              : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+          }`}
+        >
+          <CalendarIcon
+            size={18}
+            className={activeSection === 'timeline' ? 'text-champagne-400 shrink-0' : 'shrink-0'}
+          />
+          {!sidebarCollapsed && <span className="truncate">Lịch phòng (Timeline)</span>}
         </button>
 
         <button
@@ -301,6 +323,40 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className={activeSection === 'reports' ? 'text-champagne-400 shrink-0' : 'shrink-0'}
               />
               {!sidebarCollapsed && <span className="truncate">Báo cáo doanh thu</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => dispatch(setActiveSection('promos'))}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeSection === 'promos'
+                  ? 'bg-gradient-to-r from-champagne-500/20 to-champagne-500/5 text-champagne-200 ring-1 ring-champagne-500/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <StarIcon
+                size={18}
+                className={activeSection === 'promos' ? 'text-champagne-400 shrink-0' : 'shrink-0'}
+              />
+              {!sidebarCollapsed && <span className="truncate">Khuyến mãi &amp; VietQR</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => dispatch(setActiveSection('audit-logs'))}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeSection === 'audit-logs'
+                  ? 'bg-gradient-to-r from-champagne-500/20 to-champagne-500/5 text-champagne-200 ring-1 ring-champagne-500/30'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              <ShieldIcon
+                size={18}
+                className={
+                  activeSection === 'audit-logs' ? 'text-champagne-400 shrink-0' : 'shrink-0'
+                }
+              />
+              {!sidebarCollapsed && <span className="truncate">Nhật ký kiểm toán</span>}
             </button>
 
             <button
@@ -467,6 +523,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <h1 className="text-base sm:text-lg font-bold text-obsidian-900 tracking-tight truncate">
                   {activeSection === 'rack'
                     ? 'Sơ Đồ Phòng Lễ Tân'
+                    : activeSection === 'timeline'
+                    ? 'Lịch Phòng Trực Quan (Tape Chart)'
                     : activeSection === 'active-stays'
                     ? 'Phòng Đang Hoạt Động & Thanh Toán'
                     : activeSection === 'bookings'

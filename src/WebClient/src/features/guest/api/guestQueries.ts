@@ -312,6 +312,50 @@ export const useMyGuestAccountBookingsQuery = (guestToken?: string | null) => {
   });
 };
 
+export interface StayPriceQuoteDto {
+  roomId: string;
+  roomNumber: string;
+  totalNights: number;
+  weekendNights: number;
+  basePricePerNight: number;
+  baseRoomTotal: number;
+  weekendSurchargePercent: number;
+  weekendSurchargeAmount: number;
+  roomSubTotal: number;
+  vipDiscountAmount: number;
+  promoCode?: string | null;
+  promoDiscountAmount: number;
+  promoMessage?: string | null;
+  finalTotal: number;
+}
+
+export const useStayPriceQuoteQuery = (
+  roomId: string | undefined,
+  checkInDate: string,
+  checkOutDate: string,
+  isVip: boolean,
+  promoCode: string,
+  enabled: boolean
+) => {
+  return useQuery({
+    queryKey: ['stay-price-quote', roomId, checkInDate, checkOutDate, isVip, promoCode],
+    enabled: enabled && Boolean(roomId) && Boolean(checkInDate) && Boolean(checkOutDate),
+    retry: 0,
+    queryFn: async (): Promise<StayPriceQuoteDto> => {
+      const res = await axiosClient.get<StayPriceQuoteDto>('/promos/public/quote', {
+        params: {
+          roomId,
+          checkIn: checkInDate,
+          checkOut: checkOutDate,
+          isVip,
+          promoCode: promoCode.trim() || undefined,
+        },
+      });
+      return res.data;
+    },
+  });
+};
+
 export interface SubmitGuestBookingInput {
   room: PublicRoomItem;
   guestName: string;
@@ -322,6 +366,7 @@ export interface SubmitGuestBookingInput {
   adults?: number;
   children?: number;
   specialRequests?: string;
+  promoCode?: string;
 }
 
 // Đặt phòng trực tuyến từ Website khách hàng (POST /api/bookings/public)
@@ -353,6 +398,7 @@ export const useCreateGuestBookingMutation = () => {
           adults: input.adults ?? 1,
           children: input.children ?? 0,
           specialRequests: input.specialRequests || null,
+          promoCode: input.promoCode?.trim() || null,
         });
 
         const serverTotal = res.data.totalAmount ?? totalAmount;

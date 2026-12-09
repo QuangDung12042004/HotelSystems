@@ -23,22 +23,29 @@ namespace Hotel.Application.Features.Bookings.Commands
         int Adults = 1,
         int Children = 0,
         string? SpecialRequests = null,
-        bool IsPublicOnlineBooking = false) : IRequest<CreateBookingResultDto>;
+        bool IsPublicOnlineBooking = false,
+        string? PromoCode = null) : IRequest<CreateBookingResultDto>;
 
     internal sealed class CreateBookingCommandHandler : IRequestHandler<CreateBookingCommand, CreateBookingResultDto>
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IClock _clock;
         private readonly IBookingNotificationService? _notificationService;
+        private readonly IRealtimeNotifier? _realtimeNotifier;
+        private readonly IPricingService? _pricingService;
 
         public CreateBookingCommandHandler(
             IUnitOfWork unitOfWork,
             IClock clock,
-            IBookingNotificationService? notificationService = null)
+            IBookingNotificationService? notificationService = null,
+            IRealtimeNotifier? realtimeNotifier = null,
+            IPricingService? pricingService = null)
         {
             _unitOfWork = unitOfWork;
             _clock = clock;
             _notificationService = notificationService;
+            _realtimeNotifier = realtimeNotifier;
+            _pricingService = pricingService;
         }
 
         public async Task<CreateBookingResultDto> Handle(CreateBookingCommand request, CancellationToken cancellationToken)
@@ -116,14 +123,64 @@ namespace Hotel.Application.Features.Bookings.Commands
                     _clock.UtcNow,
                     initialStatus);
 
+                if (_pricingService is not null)
+                {
+                    var pricing = _pricingService.CalculateStayPricing(
+                        room.BasePricePerNight,
+                        normalizedCheckIn,
+                        normalizedCheckOut);
+
+                    if (pricing.WeekendSurchargeAmount > 0m)
+                    {
+                        booking.AddFolioItem(new FolioItem(
+                            booking.Id,
+                            FolioItemType.Adjustment,
+                            $"Phụ thu cuối tuần ({pricing.WeekendNights} đêm T6/T7 +{pricing.WeekendSurchargePercent:0.#}%)",
+                            pricing.WeekendSurchargeAmount,
+                            referenceCode: "WEEKEND",
+                            createdBy: "System"));
+                    }
+                }
+
                 if (guest.IsVip)
                 {
                     booking.ApplyVipBenefits(10m, 3);
                 }
 
+                if (!string.IsNullOrWhiteSpace(request.PromoCode))
+                {
+                    string normalizedCode = request.PromoCode.Trim().ToUpperInvariant();
+                    var promo = await _unitOfWork.PromoCodes.GetByCodeAsync(normalizedCode, cancellationToken)
+                        ?? throw new DomainException($"Mã giảm giá '{normalizedCode}' không tồn tại.");
+
+                    decimal promoDiscount = promo.Redeem(booking.TotalAmount, _clock.UtcNow);
+                    if (promoDiscount > 0m)
+                    {
+                        booking.AddFolioItem(new FolioItem(
+                            booking.Id,
+                            FolioItemType.Discount,
+                            $"Mã giảm giá {promo.Code}: {promo.Description}",
+                            -promoDiscount,
+                            referenceCode: $"PROMO-{promo.Code}",
+                            createdBy: "System"));
+                    }
+                    _unitOfWork.PromoCodes.Update(promo);
+                }
+
                 await _unitOfWork.Bookings.AddAsync(booking, cancellationToken);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                if (_realtimeNotifier is not null)
+                {
+                    await _realtimeNotifier.NotifyBookingChangedAsync(
+                        booking.BookingCode,
+                        request.IsPublicOnlineBooking ? "CreatedOnline" : "Created",
+                        request.IsPublicOnlineBooking
+                            ? $"Đơn đặt online mới {booking.BookingCode} · P.{room.RoomNumber} ({booking.GuestName}) đang chờ duyệt."
+                            : $"Đơn mới {booking.BookingCode} · P.{room.RoomNumber} ({booking.GuestName}).",
+                        cancellationToken);
+                }
 
                 // Gửi email xác nhận đặt phòng bất đồng bộ (nếu khách có email)
                 if (_notificationService is not null && !string.IsNullOrWhiteSpace(guest.Email))

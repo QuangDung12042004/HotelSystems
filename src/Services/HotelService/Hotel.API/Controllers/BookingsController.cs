@@ -16,11 +16,16 @@ public class BookingsController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly ICurrentUserService _currentUser;
+    private readonly IClock _clock;
 
-    public BookingsController(ISender sender, ICurrentUserService currentUser)
+    public BookingsController(
+        ISender sender,
+        ICurrentUserService currentUser,
+        IClock clock)
     {
         _sender = sender;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     // 0. API công khai cho Khách hàng đặt phòng trực tuyến từ Website (khởi tạo ở trạng thái Pending, giữ chỗ 60 phút)
@@ -122,6 +127,19 @@ public class BookingsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new GetBookingsQuery(status, q), cancellationToken);
+        return Ok(result);
+    }
+
+    // Lịch phòng dạng Timeline / Tape Chart (Phòng x Ngày)
+    [HttpGet("timeline")]
+    public async Task<IActionResult> GetTimeline(
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        CancellationToken cancellationToken)
+    {
+        DateTime start = (from ?? _clock.HotelToday).Date;
+        DateTime end = (to ?? start.AddDays(14)).Date;
+        var result = await _sender.Send(new GetBookingTimelineQuery(start, end), cancellationToken);
         return Ok(result);
     }
 

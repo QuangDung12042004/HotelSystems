@@ -18,6 +18,9 @@ namespace Hotel.Infrastructure.Persistence
         public DbSet<AppUser> Users => Set<AppUser>();
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
         public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
+        public DbSet<ProcessedWebhook> ProcessedWebhooks => Set<ProcessedWebhook>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

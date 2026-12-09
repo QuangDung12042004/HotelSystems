@@ -34,7 +34,20 @@ internal sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenC
         string tokenHash = _jwtTokenGenerator.HashRefreshToken(request.RefreshToken);
         var existing = await _unitOfWork.RefreshTokens.GetByTokenHashAsync(tokenHash, cancellationToken);
 
-        if (existing is null || !existing.IsActive)
+        if (existing is null)
+        {
+            throw new UnauthorizedException("Phiên làm mới đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.");
+        }
+
+        // Phát hiện tái sử dụng RefreshToken đã bị thu hồi (Token Reuse Detection) -> khóa toàn bộ phiên của user
+        if (existing.RevokedAtUtc is not null)
+        {
+            await _unitOfWork.RefreshTokens.RevokeAllForUserAsync(existing.UserId, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedException("Phiên làm mới đăng nhập đã bị thu hồi hoặc hết hạn. Vui lòng đăng nhập lại.");
+        }
+
+        if (!existing.IsActive)
         {
             throw new UnauthorizedException("Phiên làm mới đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.");
         }

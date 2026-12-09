@@ -36,6 +36,10 @@ public class CreateBookingCommandValidator : AbstractValidator<CreateBookingComm
             .MaximumLength(500).WithMessage("Yêu cầu đặc biệt tối đa 500 ký tự.")
             .When(x => !string.IsNullOrWhiteSpace(x.SpecialRequests));
 
+        RuleFor(x => x.PromoCode)
+            .MaximumLength(32).WithMessage("Mã giảm giá tối đa 32 ký tự.")
+            .When(x => !string.IsNullOrWhiteSpace(x.PromoCode));
+
         RuleFor(x => x.CheckInDate)
             .Must(date => date.Date >= clock.HotelToday)
             .WithMessage("Ngày nhận phòng không được nhỏ hơn ngày hiện tại.");

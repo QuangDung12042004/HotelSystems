@@ -1,3 +1,4 @@
+using Hotel.API.Hubs;
 using Hotel.API.Middlewares;
 using Hotel.API.Services;
 using Hotel.Application;
@@ -6,6 +7,7 @@ using Hotel.Infrastructure;
 using Hotel.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
@@ -16,6 +18,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddApplication();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddInfrastructure(builder.Configuration);
 string secretKey = builder.Configuration["JwtSettings:SecretKey"] ?? throw new InvalidOperationException("JWT Secret Key is not configured.");
 
@@ -38,6 +42,54 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secretKey)),
             RoleClaimType = ClaimTypes.Role,
             ClockSkew = TimeSpan.Zero // Optional: Set clock skew to zero for immediate expiration
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // Allow JWT token to be passed in the query string for SignalR connections
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/hotel"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                string? role = context.Principal?.FindFirstValue(ClaimTypes.Role);
+                if (string.Equals(role, "Guest", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                string? sub = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Principal?.FindFirstValue("sub");
+                if (!Guid.TryParse(sub, out Guid userId))
+                {
+                    context.Fail("Token không chứa mã nhân viên hợp lệ.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<HotelDbContext>();
+                var user = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => new { u.IsActive, u.Role })
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (user is null || !user.IsActive)
+                {
+                    context.Fail("Tài khoản nhân viên đã bị khóa hoặc không còn tồn tại.");
+                    return;
+                }
+
+                if (!string.Equals(user.Role, role, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Fail("Vai trò tài khoản đã thay đổi. Vui lòng đăng nhập lại.");
+                }
+            }
         };
     });
 
@@ -107,5 +159,6 @@ app.MapGet("/health", async (HotelDbContext db, CancellationToken cancellationTo
 });
 
 app.MapControllers();
+app.MapHub<HotelHubs>("/hubs/hotel");
 
 app.Run();

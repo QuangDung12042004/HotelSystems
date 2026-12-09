@@ -68,6 +68,19 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<Booking?> GetByCodeWithFolioAsync(string bookingCode, CancellationToken cancellationToken = default)
+    {
+        string normalized = bookingCode.Trim().ToUpperInvariant();
+        return await _dbSet
+            .IgnoreQueryFilters()
+            .Where(b => !b.IsDeleted && b.BookingCode == normalized)
+            .Include(b => b.FolioItems.Where(f => !f.IsDeleted))
+            .Include(b => b.Payments.Where(p => !p.IsDeleted))
+            .Include(b => b.Room)
+                .ThenInclude(r => r!.RoomType)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task LockRoomsForBookingAsync(
         IEnumerable<Guid> roomIds,
         CancellationToken cancellationToken = default)

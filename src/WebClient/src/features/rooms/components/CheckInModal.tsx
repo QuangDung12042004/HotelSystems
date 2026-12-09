@@ -32,6 +32,7 @@ import {
 export const CheckInModal: React.FC = () => {
   const dispatch = useAppDispatch();
   const room = useAppSelector((state) => state.ui.checkInRoom);
+  const presetDate = useAppSelector((state) => state.ui.checkInPresetDate);
   const checkInMutation = useCreateBookingCheckInMutation();
 
   const [matchedGuest, setMatchedGuest] = useState<GuestSummaryItem | null>(null);
@@ -70,8 +71,13 @@ export const CheckInModal: React.FC = () => {
   useEffect(() => {
     if (room) {
       const now = new Date();
-      const next = new Date(now);
-      next.setDate(now.getDate() + 1);
+      const todayStr = toDateInputValue(now);
+      const effectiveIn = presetDate || todayStr;
+      const baseDate = new Date(`${effectiveIn}T00:00:00`);
+      const next = new Date(baseDate);
+      next.setDate(baseDate.getDate() + 1);
+      const isFutureDate = effectiveIn > todayStr;
+
       reset({
         guestName: '',
         guestPhone: '',
@@ -79,9 +85,9 @@ export const CheckInModal: React.FC = () => {
         adults: Math.min(2, room.maxOccupancy || 2),
         children: 0,
         specialRequests: '',
-        checkInDate: toDateInputValue(now),
+        checkInDate: effectiveIn,
         checkOutDate: toDateInputValue(next),
-        checkInImmediately: true,
+        checkInImmediately: !isFutureDate,
         identityType: 1,
         identityNumber: '',
         nationality: 'VN',
@@ -91,7 +97,7 @@ export const CheckInModal: React.FC = () => {
       checkInMutation.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room]);
+  }, [room, presetDate]);
 
   if (!room) return null;
 

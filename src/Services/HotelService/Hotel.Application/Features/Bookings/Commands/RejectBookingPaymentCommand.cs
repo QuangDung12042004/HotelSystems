@@ -1,6 +1,7 @@
 using FluentValidation;
 using Hotel.Application.Common.Exceptions;
 using Hotel.Application.Common.Interfaces;
+using Hotel.Domain.Entities;
 using Hotel.Domain.Interfaces;
 using MediatR;
 
@@ -32,11 +33,16 @@ internal sealed class RejectBookingPaymentCommandHandler : IRequestHandler<Rejec
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
+    private readonly ICurrentUserService? _currentUser;
 
-    public RejectBookingPaymentCommandHandler(IUnitOfWork unitOfWork, IClock clock)
+    public RejectBookingPaymentCommandHandler(
+        IUnitOfWork unitOfWork,
+        IClock clock,
+        ICurrentUserService? currentUser = null)
     {
         _unitOfWork = unitOfWork;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task Handle(RejectBookingPaymentCommand request, CancellationToken cancellationToken)
@@ -44,7 +50,15 @@ internal sealed class RejectBookingPaymentCommandHandler : IRequestHandler<Rejec
         var booking = await _unitOfWork.Bookings.GetWithFolioAsync(request.BookingId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
 
-        booking.RejectPayment(request.PaymentId, request.RejectedBy, request.Reason, _clock.UtcNow);
+        var rejected = booking.RejectPayment(request.PaymentId, request.RejectedBy, request.Reason, _clock.UtcNow);
+        await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+            request.RejectedBy,
+            _currentUser?.Role ?? "Staff",
+            "PaymentRejected",
+            "Booking",
+            booking.BookingCode,
+            $"Từ chối khoản cọc {rejected.Amount:N0}đ của đơn {booking.BookingCode}. Lý do: {request.Reason ?? "Không có"}",
+            occurredAtUtc: _clock.UtcNow), cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

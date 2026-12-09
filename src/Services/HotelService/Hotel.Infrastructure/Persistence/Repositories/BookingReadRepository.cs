@@ -157,6 +157,59 @@ public class BookingReadRepository : IBookingReadRepository
         };
     }
 
+    public async Task<IReadOnlyList<BookingTimelineItemDto>> GetTimelineAsync(
+        DateTime fromDate,
+        DateTime toDate,
+        CancellationToken cancellationToken = default)
+    {
+        DateTime from = DateTime.SpecifyKind(fromDate.Date, DateTimeKind.Utc);
+        DateTime to = DateTime.SpecifyKind(toDate.Date, DateTimeKind.Utc);
+
+        var rows = await _context.Bookings
+            .AsNoTracking()
+            .Where(b =>
+                b.Status != BookingStatus.Cancelled
+                && b.Status != BookingStatus.NoShow
+                && b.CheckInDate < to
+                && b.CheckOutDate > from)
+            .OrderBy(b => b.CheckInDate)
+            .Select(b => new
+            {
+                b.Id,
+                b.BookingCode,
+                b.RoomId,
+                b.GuestName,
+                b.GuestPhone,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.Status,
+                b.TotalAmount,
+                b.PaidAmount,
+                PendingDepositAmount = _context.Payments
+                    .Where(p => p.BookingId == b.Id && p.Status == PaymentStatus.PendingVerification)
+                    .Sum(p => (decimal?)p.Amount) ?? 0m
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(b => new BookingTimelineItemDto(
+                b.Id,
+                b.BookingCode,
+                b.RoomId,
+                b.GuestName,
+                b.GuestPhone,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.Status,
+                b.Status.ToString(),
+                b.TotalAmount,
+                b.PaidAmount,
+                b.PendingDepositAmount,
+                b.TotalAmount - b.PaidAmount))
+            .ToList()
+            .AsReadOnly();
+    }
+
     private static string MaskPhone(string phone)
     {
         var trimmed = phone.Trim();

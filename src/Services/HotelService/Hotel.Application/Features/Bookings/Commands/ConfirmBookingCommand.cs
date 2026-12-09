@@ -22,15 +22,18 @@ internal sealed class ConfirmBookingCommandHandler : IRequestHandler<ConfirmBook
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
     private readonly IBookingNotificationService? _notificationService;
+    private readonly IRealtimeNotifier? _realtimeNotifier;
 
     public ConfirmBookingCommandHandler(
         IUnitOfWork unitOfWork,
         IClock clock,
-        IBookingNotificationService? notificationService = null)
+        IBookingNotificationService? notificationService = null,
+        IRealtimeNotifier? realtimeNotifier = null)
     {
         _unitOfWork = unitOfWork;
         _clock = clock;
         _notificationService = notificationService;
+        _realtimeNotifier = realtimeNotifier;
     }
 
     public async Task Handle(ConfirmBookingCommand request, CancellationToken cancellationToken)
@@ -40,6 +43,15 @@ internal sealed class ConfirmBookingCommandHandler : IRequestHandler<ConfirmBook
 
         booking.Confirm(_clock.UtcNow);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (_realtimeNotifier is not null)
+        {
+            await _realtimeNotifier.NotifyBookingChangedAsync(
+                booking.BookingCode,
+                "Confirmed",
+                $"Đơn {booking.BookingCode} đã được xác nhận.",
+                cancellationToken);
+        }
 
         if (_notificationService is not null && booking.GuestId.HasValue)
         {

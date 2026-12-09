@@ -7,6 +7,7 @@ using Hotel.Infrastructure.Notifications;
 using Hotel.Infrastructure.Persistence;
 using Hotel.Infrastructure.Persistence.DapperQueries;
 using Hotel.Infrastructure.Persistence.Repositories;
+using Hotel.Infrastructure.Services;
 using Hotel.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,7 +33,11 @@ public static class DependencyInjection
         services.AddScoped<IGuestRepository, GuestRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IPromoCodeRepository, PromoCodeRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IPricingService, RoomPricingService>();
+        services.AddScoped<IWebhookIdempotencyStore, WebhookIdempotencyStore>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 

@@ -47,15 +47,18 @@ internal class SubmitPublicDepositCommandHandler
     private readonly IBookingReadRepository _bookingReadRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
+    private readonly IRealtimeNotifier? _realtimeNotifier;
 
     public SubmitPublicDepositCommandHandler(
         IBookingReadRepository bookingReadRepository,
         IUnitOfWork unitOfWork,
-        IClock clock)
+        IClock clock,
+        IRealtimeNotifier? realtimeNotifier = null)
     {
         _bookingReadRepository = bookingReadRepository;
         _unitOfWork = unitOfWork;
         _clock = clock;
+        _realtimeNotifier = realtimeNotifier;
     }
 
     public async Task<PublicBookingLookupDto?> Handle(
@@ -106,6 +109,15 @@ internal class SubmitPublicDepositCommandHandler
 
         booking.RecordPayment(depositPayment);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (_realtimeNotifier is not null)
+        {
+            await _realtimeNotifier.NotifyDepositSubmittedAsync(
+                booking.Id,
+                booking.BookingCode,
+                request.Amount,
+                cancellationToken);
+        }
 
         matched.PaidAmount = booking.PaidAmount;
         matched.PendingDepositAmount = booking.PendingDepositAmount;

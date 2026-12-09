@@ -19,7 +19,9 @@ namespace Hotel.Infrastructure.Persistence
             IGuestRepository guests,
             IRoomRepository rooms,
             IUserRepository users,
-            IRefreshTokenRepository refreshTokens)
+            IRefreshTokenRepository refreshTokens,
+            IAuditLogRepository auditLogs,
+            IPromoCodeRepository promoCodes)
         {
             _context = context;
             RoomTypes = roomTypes;
@@ -28,6 +30,8 @@ namespace Hotel.Infrastructure.Persistence
             Rooms = rooms;
             Users = users;
             RefreshTokens = refreshTokens;
+            AuditLogs = auditLogs;
+            PromoCodes = promoCodes;
         }
 
         public IRoomTypeRepository RoomTypes { get; }
@@ -36,6 +40,8 @@ namespace Hotel.Infrastructure.Persistence
         public IRoomRepository Rooms { get; }
         public IUserRepository Users { get; }
         public IRefreshTokenRepository RefreshTokens { get; }
+        public IAuditLogRepository AuditLogs { get; }
+        public IPromoCodeRepository PromoCodes { get; }
 
         public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {

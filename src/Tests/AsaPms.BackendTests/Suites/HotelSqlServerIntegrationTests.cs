@@ -28,7 +28,9 @@ public static class HotelSqlServerIntegrationTests
             new GuestRepository(db),
             new RoomRepository(db),
             new UserRepository(db),
-            new RefreshTokenRepository(db));
+            new RefreshTokenRepository(db),
+            new AuditLogRepository(db),
+            new PromoCodeRepository(db));
 
     public static async Task RegisterAsync(TestSuiteRunner.TestContext t)
     {
@@ -152,6 +154,11 @@ public static class HotelSqlServerIntegrationTests
                     Assert.Equal(1, pendingSummary.Count);
                     Assert.Equal(500_000m, pendingSummary[0].PendingDepositAmount);
 
+                    // Kiểm tra SQL query Timeline (Tape Chart) dịch chuẩn EF Core + trả đúng đơn giao khoảng ngày
+                    var timeline = await bookingReadRepo.GetTimelineAsync(new DateTime(2026, 12, 9), new DateTime(2026, 12, 15));
+                    Assert.True(timeline.Any(x => x.BookingId == trackedBookingId && x.PendingDepositAmount == 500_000m),
+                        "GetTimelineAsync phải trả về đơn active giao với khoảng ngày kèm PendingDepositAmount chính xác.");
+
                     // GetExpiredUnpaidBookingsAsync phải bỏ qua đơn có PendingDepositAmount > 0 dù đã quá hạn
                     var bookingRepo = new BookingRepository(setupDb);
                     var expiredList = await bookingRepo.GetExpiredUnpaidBookingsAsync(clock.UtcNow.AddDays(5));
@@ -257,6 +264,19 @@ public static class HotelSqlServerIntegrationTests
                     Assert.Equal(2, verified.Payments.Count);
                     Assert.Equal(3_300_000m, verified.TotalAmount);
                     Assert.Equal(700_000m, verified.PaidAmount);
+
+                    // Xác minh 3 bảng mới từ Migration 20261203190000 hoạt động trên SQL Server thật
+                    var auditRepo = new AuditLogRepository(verifyDb);
+                    await auditRepo.AddAsync(new AuditLog("admin", "Admin", "SqlSmoke", "Booking", verified.BookingCode, "Kiểm thử bảng AuditLogs", occurredAtUtc: clock.UtcNow));
+
+                    var promoRepo = new PromoCodeRepository(verifyDb);
+                    await promoRepo.AddAsync(new PromoCode("SQLTEST10", "Test SQL", DiscountType.Percent, 10m, 200_000m, 500_000m, clock.UtcNow.AddDays(-1), clock.UtcNow.AddDays(30)));
+                    await verifyDb.SaveChangesAsync();
+
+                    var loadedPromo = await promoRepo.GetByCodeAsync("sqltest10");
+                    Assert.NotNull(loadedPromo);
+                    var logs = await auditRepo.SearchAsync("SqlSmoke", verified.BookingCode);
+                    Assert.Equal(1, logs.Count);
                 }
             }
             finally

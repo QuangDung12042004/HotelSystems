@@ -19,6 +19,8 @@ namespace Hotel.Domain.Interfaces
 
         Task<Booking?> GetWithFolioAsync(Guid id, CancellationToken cancellationToken = default);
 
+        Task<Booking?> GetByCodeWithFolioAsync(string bookingCode, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Khóa bi quan cấp dòng trên bảng Rooms theo thứ tự RoomId tăng dần trong C#
         /// để chặn tuyệt đối Double-Booking và Deadlock AB-BA khi hoán đổi phòng chéo.

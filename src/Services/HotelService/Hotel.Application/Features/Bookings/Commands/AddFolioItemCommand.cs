@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
 using Hotel.Domain.Exceptions;
@@ -39,10 +40,12 @@ public class AddFolioItemCommandValidator : AbstractValidator<AddFolioItemComman
 internal class AddFolioItemCommandHandler : IRequestHandler<AddFolioItemCommand, Guid>
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IClock? _clock;
 
-    public AddFolioItemCommandHandler(IUnitOfWork unitOfWork)
+    public AddFolioItemCommandHandler(IUnitOfWork unitOfWork, IClock? clock = null)
     {
         _unitOfWork = unitOfWork;
+        _clock = clock;
     }
 
     public async Task<Guid> Handle(AddFolioItemCommand request, CancellationToken cancellationToken)
@@ -64,6 +67,19 @@ internal class AddFolioItemCommandHandler : IRequestHandler<AddFolioItemCommand,
             request.CreatedBy);
 
         booking.AddFolioItem(item);
+
+        if (request.Type == FolioItemType.Discount || request.Amount < 0m)
+        {
+            await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                request.CreatedBy,
+                request.CreatedByRole,
+                "FolioDiscountApplied",
+                "Booking",
+                booking.BookingCode,
+                $"Áp dụng {request.Type} ({request.Amount:N0}đ) cho đơn {booking.BookingCode}: {request.Description}",
+                occurredAtUtc: _clock?.UtcNow), cancellationToken);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return item.Id;

@@ -34,11 +34,16 @@ namespace Hotel.Application.Features.Bookings.Commands
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IClock _clock;
+        private readonly IRealtimeNotifier? _realtimeNotifier;
 
-        public CheckInBookingCommandHandler(IUnitOfWork unitOfWork, IClock clock)
+        public CheckInBookingCommandHandler(
+            IUnitOfWork unitOfWork,
+            IClock clock,
+            IRealtimeNotifier? realtimeNotifier = null)
         {
             _unitOfWork = unitOfWork;
             _clock = clock;
+            _realtimeNotifier = realtimeNotifier;
         }
 
         public async Task Handle(CheckInBookingCommand request, CancellationToken cancellationToken)
@@ -101,6 +106,19 @@ namespace Hotel.Application.Features.Bookings.Commands
             room.CheckIn();
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (_realtimeNotifier is not null)
+            {
+                await _realtimeNotifier.NotifyBookingChangedAsync(
+                    booking.BookingCode,
+                    "CheckedIn",
+                    $"Khách {booking.GuestName} đã nhận phòng P.{room.RoomNumber}.",
+                    cancellationToken);
+                await _realtimeNotifier.NotifyRoomRackChangedAsync(
+                    room.RoomNumber,
+                    room.Status.ToString(),
+                    cancellationToken);
+            }
         }
     }
 }

@@ -414,6 +414,30 @@ public static class HotelDomainTests
             Assert.Equal(0m, booking.PaidAmount);
         });
 
+        t.Test("PromoCode Domain Rules: Percent cap, FixedAmount, Expiry, MaxUses & MinOrder guards", () =>
+        {
+            DateTime now = new(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
+            var percentPromo = new PromoCode(
+                "summer15", "Giảm 15% tối đa 300k", DiscountType.Percent, 15m, 300_000m, 1_000_000m,
+                now.AddDays(-1), now.AddDays(10), maxUses: 2);
+
+            Assert.Equal("SUMMER15", percentPromo.Code);
+            Assert.Equal(300_000m, percentPromo.CalculateDiscount(3_000_000m, now));
+            Assert.Equal(150_000m, percentPromo.Redeem(1_000_000m, now));
+            Assert.Equal(1, percentPromo.CurrentUses);
+
+            Assert.Throws<DomainException>(() => percentPromo.CalculateDiscount(500_000m, now), "tối thiểu");
+            Assert.Throws<DomainException>(() => percentPromo.CalculateDiscount(2_000_000m, now.AddDays(11)), "hết hạn");
+
+            percentPromo.Redeem(1_000_000m, now);
+            Assert.Throws<DomainException>(() => percentPromo.Redeem(1_000_000m, now), "hết lượt");
+
+            var fixedPromo = new PromoCode(
+                "WELCOME200K", "Giảm 200k", DiscountType.FixedAmount, 200_000m, null, 0m,
+                now.AddDays(-1), now.AddDays(5));
+            Assert.Equal(150_000m, fixedPromo.CalculateDiscount(150_000m, now));
+        });
+
         return Task.CompletedTask;
     }
 }

@@ -184,6 +184,7 @@ export const useCreateBookingCheckInMutation = () => {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking-timeline'] });
       queryClient.invalidateQueries({ queryKey: ['guests-crm'] });
       dispatch(
         pushToast({
@@ -228,6 +229,7 @@ export const useCheckOutMutation = () => {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ROOM_RACK_KEY });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking-timeline'] });
       queryClient.invalidateQueries({ queryKey: ['booking-folio', variables.bookingId] });
       dispatch(
         pushToast({
