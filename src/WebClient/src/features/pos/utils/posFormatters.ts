@@ -1,5 +1,6 @@
 import { PosOrderDto, PosPaymentMethod } from '../types/pos.types';
 import { formatVnd } from '../../../utils/format';
+import { printHtmlDocument } from '../../../utils/print';
 
 const escapeHtml = (value: string): string =>
   value
@@ -21,8 +22,6 @@ export const formatOrderDateTime = (iso: string): string => {
 };
 
 export const printPosReceipt = (order: PosOrderDto): void => {
-  const win = window.open('', '_blank', 'width=420,height=720');
-  if (!win) return;
 
   const targetPlace =
     order.paymentMethod === PosPaymentMethod.ChargeToRoom
@@ -100,10 +99,8 @@ export const printPosReceipt = (order: PosOrderDto): void => {
       Cảm ơn quý khách đã dùng bữa tại ASA Grand Hotel!
     </div>
   </div>
-  <script>window.onload = function() { window.print(); };</script>
 </body>
 </html>`;
 
-  win.document.write(html);
-  win.document.close();
+  printHtmlDocument(html);
 };

@@ -5,10 +5,10 @@ import {
   openGuestAuthModal,
   openMyBookingsDrawer,
 } from '../../../store/guestSlice';
+import { RoyalSanctuaryCrest } from '../../../components/ForestAtmosphere';
 import {
   BookmarkIcon,
   CloseIcon,
-  HotelIcon,
   LogOutIcon,
   MenuIcon,
   ShieldIcon,
@@ -29,222 +29,256 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
   const staffUser = useAppSelector((state) => state.auth.user);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
+    const onScroll = () => setScrolled(window.scrollY > 40);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
+
   const navLinks = [
-    { href: '#rooms', label: 'Phòng & Suite' },
-    { href: '#dining', label: 'Ẩm thực' },
-    { href: '#amenities', label: 'Tiện ích 5★' },
-    { href: '#reviews', label: 'Đánh giá' },
-    { href: '#contact', label: 'Liên hệ' },
+    { href: '#rooms', roman: 'I', label: 'Dinh Thự & Phòng' },
+    { href: '#dining', roman: 'II', label: 'Ẩm Thực' },
+    { href: '#amenities', roman: 'III', label: 'Trải Nghiệm' },
+    { href: '#reviews', roman: 'IV', label: 'Sổ Lưu Niệm' },
+    { href: '#contact', roman: 'V', label: 'Liên Hệ' },
   ];
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 ${
-        scrolled
-          ? 'bg-ivory-50/95 backdrop-blur-md border-b border-champagne-400/25 shadow-soft text-obsidian-900'
-          : 'bg-gradient-to-b from-forest-950/85 via-forest-950/40 to-transparent text-white'
+      className={`fixed top-0 inset-x-0 z-40 pt-safe transition-all duration-500 ${
+        scrolled || mobileOpen
+          ? 'bg-[#071510]/95 backdrop-blur-md border-b border-champagne-400/25 text-ivory-50 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]'
+          : 'bg-gradient-to-b from-[#06120D]/85 via-[#06120D]/40 to-transparent text-ivory-50'
       }`}
     >
-      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-[76px] flex items-center justify-between gap-4">
-        {/* Brand Monogram */}
-        <a href="#top" className="flex items-center gap-3 group shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-champagne-400 to-champagne-600 text-forest-950 flex items-center justify-center shadow-gold-glow transition group-hover:scale-105">
-            <HotelIcon size={20} strokeWidth={2} />
-          </div>
-          <div>
-            <div className="font-display text-lg sm:text-xl tracking-wide leading-none font-bold">
-              ASA GRAND
-            </div>
-            <div
-              className={`text-[10px] uppercase tracking-[0.24em] font-semibold mt-1 ${
-                scrolled ? 'text-champagne-600' : 'text-champagne-300'
-              }`}
-            >
-              Forest Sanctuary
-            </div>
-          </div>
+      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 h-[64px] sm:h-[72px] lg:h-[80px] flex items-center justify-between gap-3 sm:gap-6">
+        {/* Brand Crest & Wordmark */}
+        <a
+          href="#top"
+          onClick={() => setMobileOpen(false)}
+          className="inline-flex items-center gap-2.5 sm:gap-3 group shrink-0 whitespace-nowrap min-h-[44px]"
+          aria-label="ASA Grand Forest Sanctuary"
+        >
+          <RoyalSanctuaryCrest
+            size="sm"
+            className="text-champagne-300 transition-transform duration-300 group-hover:scale-105"
+          />
+          <span className="font-display text-base sm:text-lg lg:text-xl font-medium tracking-[0.18em] sm:tracking-[0.2em] text-ivory-50 leading-none">
+            ASA GRAND
+          </span>
         </a>
 
-        {/* Center Nav Links */}
-        <nav className="hidden lg:flex items-center gap-7">
+        {/* Center Stately Navigation Links (Desktop) */}
+        <nav
+          aria-label="Điều hướng chính"
+          className="hidden lg:flex items-center gap-7 xl:gap-8"
+        >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className={`relative py-1 text-sm font-semibold transition-colors after:content-[''] after:absolute after:left-1/2 after:-translate-x-1/2 after:bottom-0 after:h-[1.5px] after:w-0 hover:after:w-full after:bg-champagne-400 after:transition-all after:duration-300 ${
-                scrolled
-                  ? 'text-slate-600 hover:text-obsidian-900'
-                  : 'text-white/85 hover:text-champagne-300'
-              }`}
+              className="relative py-1.5 text-[13px] font-medium tracking-wide text-ivory-100/85 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-px after:w-0 hover:after:w-full after:bg-champagne-300 after:transition-all after:duration-300"
             >
               {link.label}
             </a>
           ))}
         </nav>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-2">
-          {/* Guest Account Login / Member Pill */}
+        {/* Right Utility & Reservation Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 shrink-0">
           {guestAccount ? (
-            <div className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-champagne-400/45 bg-champagne-500/15 px-2.5 py-1.5 backdrop-blur-sm">
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-sm border border-champagne-400/40 bg-[#0B2017] text-champagne-200 text-xs">
               <button
                 type="button"
                 onClick={() => dispatch(openMyBookingsDrawer())}
-                className="inline-flex items-center gap-1.5 text-xs font-bold hover:opacity-80 transition"
+                className="inline-flex items-center gap-1.5 font-medium hover:text-ivory-50 transition whitespace-nowrap"
                 title="Xem đơn đặt phòng & hạng thành viên của bạn"
               >
-                {guestAccount.isVip && <StarIcon size={13} className="text-champagne-400" />}
-                <span className="max-w-[110px] truncate">{guestAccount.fullName}</span>
+                {guestAccount.isVip && (
+                  <StarIcon size={12} className="text-champagne-300 shrink-0" />
+                )}
+                <span className="max-w-[100px] lg:max-w-[110px] truncate">{guestAccount.fullName}</span>
               </button>
               <button
                 type="button"
                 onClick={() => dispatch(logoutGuestAccount())}
                 title="Đăng xuất tài khoản khách hàng"
-                className="p-1 rounded-lg opacity-70 hover:opacity-100 hover:text-rose-400 transition"
+                aria-label="Đăng xuất tài khoản khách hàng"
+                className="p-1 text-ivory-200/70 hover:text-rose-300 transition"
               >
-                <LogOutIcon size={13} />
+                <LogOutIcon size={12} />
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => dispatch(openGuestAuthModal())}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
-                scrolled
-                  ? 'border border-champagne-400/50 bg-champagne-100/60 text-obsidian-900 hover:bg-champagne-200/70'
-                  : 'border border-champagne-300/35 bg-champagne-500/15 text-champagne-200 hover:bg-champagne-500/25 backdrop-blur-sm'
-              }`}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[44px] text-xs font-medium tracking-wide text-ivory-100/85 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors"
             >
-              <UsersIcon size={14} />
-              <span>Đăng nhập</span>
+              <UsersIcon size={13} className="text-champagne-300" />
+              <span>Thành viên</span>
             </button>
           )}
 
-          {/* My Bookings Drawer Trigger */}
           <button
             type="button"
-            onClick={() => dispatch(openMyBookingsDrawer())}
-            className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
-              scrolled
-                ? 'border border-ivory-200 bg-ivory-50 text-obsidian-900 hover:bg-ivory-100'
-                : 'border border-white/20 bg-white/10 text-white hover:bg-white/20 backdrop-blur-sm'
-            }`}
+            onClick={() => {
+              setMobileOpen(false);
+              dispatch(openMyBookingsDrawer());
+            }}
+            aria-label="Đơn đặt phòng của tôi"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[44px] min-w-[44px] sm:min-w-0 text-xs font-medium tracking-wide text-ivory-100/90 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors"
           >
-            <BookmarkIcon size={15} />
-            <span className="hidden sm:inline">Đơn của tôi</span>
+            <BookmarkIcon size={15} className="text-champagne-300" />
+            <span className="hidden sm:inline">Đơn đặt</span>
             {myBookingsCount > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-champagne-500 text-obsidian-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
-                {myBookingsCount}
+              <span className="font-mono text-[11px] font-semibold text-champagne-300 tabular-nums">
+                ({myBookingsCount})
               </span>
             )}
           </button>
 
-          {/* Switch to Staff / Admin PMS */}
+          <span
+            aria-hidden="true"
+            className="hidden lg:block w-px h-4 bg-champagne-400/30"
+          />
+
           <button
             type="button"
             onClick={onOpenStaffPortal}
-            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
-              scrolled
-                ? 'border border-obsidian-900/15 bg-white text-obsidian-900 hover:bg-obsidian-900 hover:text-white'
-                : 'border border-white/25 bg-obsidian-950/45 text-white hover:bg-white hover:text-obsidian-950 backdrop-blur-sm'
-            }`}
+            className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium tracking-wide text-ivory-200/75 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors"
           >
-            <ShieldIcon size={14} className="text-champagne-500" />
-            {staffUser ? `Quản trị (${staffUser.role})` : 'Cổng nhân viên'}
+            <ShieldIcon size={13} className="text-champagne-300" />
+            <span>{staffUser ? `PMS (${staffUser.role})` : 'Quản trị'}</span>
           </button>
 
-          {/* Primary Book Now CTA */}
+          {/* Visible on Tablet (md+) & Desktop */}
           <a
             href="#rooms"
-            className="hidden xl:inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-champagne-500 hover:bg-champagne-400 text-obsidian-950 text-xs font-bold shadow-gold-glow transition"
+            onClick={() => setMobileOpen(false)}
+            className="hidden md:inline-flex items-center justify-center px-4 lg:px-5 py-2.5 min-h-[40px] rounded-sm bg-royal-gold btn-gold-shimmer text-[#06120D] text-xs font-bold tracking-wider uppercase whitespace-nowrap shrink-0 shadow-gold-glow transition-colors"
           >
-            Đặt phòng ngay
+            Đặt phòng
           </a>
 
-          {/* Mobile Hamburger */}
+          {/* Mobile & Tablet Menu Trigger (44x44px hitbox) */}
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label="Menu"
-            className={`lg:hidden p-2 rounded-xl transition ${
-              scrolled
-                ? 'border border-ivory-200 text-obsidian-900 hover:bg-ivory-100'
-                : 'border border-white/20 bg-white/10 text-white hover:bg-white/20'
-            }`}
+            aria-label={mobileOpen ? 'Đóng trình đơn' : 'Mở trình đơn'}
+            aria-expanded={mobileOpen}
+            className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-sm border border-champagne-400/40 bg-[#091A13]/90 text-champagne-200 hover:bg-forest-800 transition"
           >
-            {mobileOpen ? <CloseIcon size={19} /> : <MenuIcon size={19} />}
+            {mobileOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Dropdown */}
+      {/* Mobile & Tablet Concierge Drawer Overlay */}
       {mobileOpen && (
-        <div className="lg:hidden bg-white text-obsidian-900 border-b border-ivory-200 shadow-elevated px-5 py-4 space-y-2 animate-fade-up">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              onClick={() => setMobileOpen(false)}
-              className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-obsidian-900 hover:bg-ivory-100 transition"
-            >
-              {link.label}
-            </a>
-          ))}
-          <div className="pt-2 border-t border-ivory-200 flex flex-col gap-2">
-            {guestAccount ? (
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-champagne-100/50 text-xs font-bold text-obsidian-900">
-                <span>Thành viên: {guestAccount.fullName}</span>
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden fixed inset-0 top-[64px] sm:top-[72px] bg-[#06120D]/80 backdrop-blur-sm z-40"
+          />
+          <div className="lg:hidden fixed inset-x-0 top-[64px] sm:top-[72px] max-h-[calc(100dvh-64px)] sm:max-h-[calc(100dvh-72px)] overflow-y-auto z-50 bg-[#071510] text-ivory-100 border-b border-champagne-400/30 shadow-2xl px-5 sm:px-8 py-6 pb-safe space-y-5 animate-fade-up">
+            <nav aria-label="Điều hướng di động" className="divide-y divide-champagne-400/15">
+              {navLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center justify-between py-3.5 min-h-[48px] text-[15px] font-medium text-ivory-100 hover:text-champagne-300 active:text-champagne-200 transition"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <span className="font-poetic italic text-base text-champagne-400 w-5">
+                      {link.roman}
+                    </span>
+                    <span>{link.label}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-champagne-400/50 text-xs">
+                    ◆
+                  </span>
+                </a>
+              ))}
+            </nav>
+
+            <div className="pt-4 border-t border-champagne-400/20 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {guestAccount ? (
+                <div className="sm:col-span-2 flex items-center justify-between px-4 py-3 min-h-[48px] rounded-sm border border-champagne-400/35 bg-[#0B2017] text-xs font-semibold text-champagne-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      dispatch(openMyBookingsDrawer());
+                    }}
+                    className="inline-flex items-center gap-2 text-left"
+                  >
+                    {guestAccount.isVip && <StarIcon size={13} className="text-champagne-300" />}
+                    <span>Thành viên: {guestAccount.fullName}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dispatch(logoutGuestAccount());
+                      setMobileOpen(false);
+                    }}
+                    className="px-2 py-1 text-rose-300 font-semibold"
+                  >
+                    Đăng xuất
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    dispatch(logoutGuestAccount());
                     setMobileOpen(false);
+                    dispatch(openGuestAuthModal());
                   }}
-                  className="text-rose-600 font-semibold"
+                  className="w-full min-h-[48px] py-3 px-4 rounded-sm border border-champagne-400/40 bg-[#0B2017] text-champagne-200 text-xs font-semibold uppercase tracking-[0.14em] flex items-center justify-center gap-2 hover:border-champagne-300 transition"
                 >
-                  Đăng xuất
+                  <UsersIcon size={14} className="text-champagne-300" />
+                  Đăng nhập thành viên
                 </button>
-              </div>
-            ) : (
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   setMobileOpen(false);
-                  dispatch(openGuestAuthModal());
+                  onOpenStaffPortal();
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-champagne-500 text-obsidian-950 text-sm font-bold flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-3 px-4 rounded-sm border border-champagne-400/25 text-xs font-medium uppercase tracking-[0.12em] text-ivory-200/80 flex items-center justify-center gap-2 hover:bg-forest-800 transition"
               >
-                <UsersIcon size={15} />
-                Đăng nhập / Đăng ký Khách hàng
+                <ShieldIcon size={14} className="text-champagne-300" />
+                {staffUser ? `Quản trị PMS (${staffUser.role})` : 'Cổng nhân viên PMS'}
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onOpenStaffPortal();
-              }}
-              className="w-full py-2.5 px-4 rounded-xl border border-ivory-300 text-sm font-semibold text-obsidian-900 flex items-center justify-center gap-2 hover:bg-ivory-100 transition"
-            >
-              <ShieldIcon size={15} className="text-champagne-600" />
-              {staffUser ? `Vào Quản trị PMS (${staffUser.role})` : 'Đăng nhập Cổng nhân viên (PMS)'}
-            </button>
-            <a
-              href="#rooms"
-              onClick={() => setMobileOpen(false)}
-              className="w-full py-2.5 px-4 rounded-xl bg-obsidian-900 text-white text-sm font-semibold text-center"
-            >
-              Khám phá phòng trống
-            </a>
+              <a
+                href="#rooms"
+                onClick={() => setMobileOpen(false)}
+                className="sm:col-span-2 w-full min-h-[48px] py-3.5 px-4 rounded-sm bg-royal-gold btn-gold-shimmer text-[#06120D] text-xs font-bold uppercase tracking-[0.16em] flex items-center justify-center transition-colors shadow-gold-glow"
+              >
+                Khám phá 5 tầng dinh thự
+              </a>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </header>
   );

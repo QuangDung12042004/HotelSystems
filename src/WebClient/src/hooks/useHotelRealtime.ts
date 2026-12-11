@@ -51,7 +51,10 @@ export const useHotelRealtime = (enabled: boolean) => {
   const dispatch = useAppDispatch();
 
   useEffect(() => {
-    if (!enabled) return;
+    const signalREnabled =
+      (import.meta as ImportMeta & { env?: { VITE_ENABLE_SIGNALR?: string } }).env
+        ?.VITE_ENABLE_SIGNALR === 'true';
+    if (!enabled || !signalREnabled) return;
 
     let disposed = false;
 

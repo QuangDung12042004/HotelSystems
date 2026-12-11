@@ -1,0 +1,19 @@
+{
+  "name": "asa-pms-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "src/WebClient"
+  ],
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "npm --prefix src/WebClient run build",
+    "start": "NODE_ENV=production node server.mjs",
+    "lint": "npm --prefix src/WebClient run lint",
+    "test": "npm --prefix src/WebClient run test"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

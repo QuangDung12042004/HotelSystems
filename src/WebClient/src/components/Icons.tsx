@@ -381,6 +381,35 @@ export const ChevronDownIcon: React.FC<IconProps> = ({ size, ...props }) => (
   </svg>
 );
 
+export const HeartIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </svg>
+);
+
+export const CompareIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <rect width="7" height="14" x="3" y="5" rx="1" />
+    <rect width="7" height="14" x="14" y="5" rx="1" />
+  </svg>
+);
+
+export const CompassIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <circle cx="12" cy="12" r="10" />
+    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+  </svg>
+);
+
+export const CarIcon: React.FC<IconProps> = ({ size, ...props }) => (
+  <svg {...baseProps(size)} {...props}>
+    <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
+    <circle cx="7" cy="17" r="2" />
+    <path d="M9 17h6" />
+    <circle cx="17" cy="17" r="2" />
+  </svg>
+);
+
 export const SpinnerIcon: React.FC<IconProps> = ({ size = 18, className = '', ...props }) => (
   <svg
     width={size}

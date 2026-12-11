@@ -1,8 +1,13 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}"
+    path.join(__dirname, 'index.html'),
+    path.join(__dirname, 'src/**/*.{js,ts,jsx,tsx}'),
   ],
   theme: {
     extend: {
@@ -15,41 +20,45 @@ export default {
       colors: {
         ivory: {
           50: '#FCFBF8',
-          100: '#F6F4EF',
-          200: '#ECE8DF',
-          300: '#DFD9CC',
+          100: '#F7F4EE',
+          200: '#ECE6DA',
+          300: '#DDD5C5',
         },
         obsidian: {
           800: '#1B2534',
-          900: '#101722',
-          950: '#0A0F17',
+          900: '#111917',
+          950: '#09110E',
         },
         forest: {
-          50: '#EEF5F1',
-          100: '#D6E8DF',
-          200: '#A9CFBD',
-          400: '#3D8B68',
-          600: '#1D543D',
-          700: '#153F2E',
-          800: '#0E2C20',
-          900: '#091E16',
-          950: '#05120D',
+          50: '#F1F6F3',
+          100: '#DCE9E2',
+          200: '#B4CFC1',
+          400: '#3D7A5E',
+          600: '#1F4F3B',
+          700: '#173E2E',
+          800: '#102C21',
+          900: '#0B2017',
+          950: '#071510',
         },
         champagne: {
-          100: '#F8F1DF',
-          200: '#EFE0BC',
-          300: '#E5CFA0',
-          400: '#D8B974',
-          500: '#C8A253',
-          600: '#A98438',
+          50: '#FBF8F1',
+          100: '#F5EEDB',
+          200: '#EBDCB9',
+          300: '#DFC793',
+          400: '#CFAF6C',
+          500: '#BC964B',
+          600: '#A37E38',
+          700: '#87662A',
+          800: '#6D5120',
+          900: '#533D18',
         },
       },
       boxShadow: {
-        'soft': '0 1px 2px rgba(15, 23, 34, 0.04), 0 6px 20px rgba(15, 23, 34, 0.04)',
-        'elevated': '0 4px 12px rgba(15, 23, 34, 0.06), 0 18px 40px rgba(15, 23, 34, 0.08)',
-        'gold-glow': '0 8px 24px -6px rgba(200, 162, 83, 0.35)',
-        'forest-page': '0 -24px 64px -16px rgba(5, 18, 13, 0.45)',
-        'firefly-glow': '0 0 18px rgba(216, 185, 116, 0.8)',
+        'soft': '0 2px 10px rgba(11, 32, 23, 0.04), 0 10px 30px -10px rgba(11, 32, 23, 0.06)',
+        'elevated': '0 8px 24px -6px rgba(11, 32, 23, 0.08), 0 24px 56px -18px rgba(11, 32, 23, 0.14)',
+        'gold-glow': '0 10px 28px -8px rgba(188, 150, 75, 0.38)',
+        'forest-page': '0 -20px 56px -18px rgba(7, 21, 16, 0.3)',
+        'firefly-glow': '0 0 18px rgba(207, 175, 108, 0.7)',
       },
       keyframes: {
         'fade-up': {
@@ -61,14 +70,14 @@ export default {
           '100%': { opacity: '1', transform: 'translateX(0)' },
         },
         'scale-in': {
-          '0%': { opacity: '0', transform: 'scale(0.96)' },
+          '0%': { opacity: '0', transform: 'scale(0.97)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
       },
       animation: {
-        'fade-up': 'fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards',
-        'slide-in-right': 'slide-in-right 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards',
-        'scale-in': 'scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        'slide-in-right': 'slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        'scale-in': 'scale-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards',
       },
     },
   },

@@ -6,6 +6,7 @@ import {
   removeGuestBookingReceipt,
 } from '../../../store/guestSlice';
 import { ModalPortal } from '../../../components/ModalPortal';
+import { RoyalSanctuaryCrest } from '../../../components/ForestAtmosphere';
 import {
   buildSavedReceiptLookupPrefill,
   lookupPublicBooking,
@@ -36,31 +37,13 @@ import {
   UsersIcon,
 } from '../../../components/Icons';
 
-const STATUS_BADGE_MAP: Record<number, { label: string; badgeClass: string }> = {
-  1: {
-    label: 'Chờ xác nhận',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-  },
-  2: {
-    label: 'Đã xác nhận',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
-  3: {
-    label: 'Đang lưu trú',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-  },
-  4: {
-    label: 'Đã trả phòng',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-  },
-  5: {
-    label: 'Đã hủy',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
-  },
-  6: {
-    label: 'Không đến (No-show)',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-  },
+const STATUS_BADGE_MAP: Record<number, { label: string; textClass: string }> = {
+  1: { label: 'Chờ xác nhận', textClass: 'text-amber-700' },
+  2: { label: 'Đã xác nhận', textClass: 'text-emerald-700' },
+  3: { label: 'Đang lưu trú', textClass: 'text-sky-700' },
+  4: { label: 'Đã trả phòng', textClass: 'text-forest-900/60' },
+  5: { label: 'Đã hủy', textClass: 'text-rose-700' },
+  6: { label: 'Không đến (No-show)', textClass: 'text-orange-700' },
 };
 
 const COUNTDOWN_STYLE_MAP: Record<
@@ -68,18 +51,18 @@ const COUNTDOWN_STYLE_MAP: Record<
   { containerClass: string; badgeClass: string; heading: string }
 > = {
   active: {
-    containerClass: 'bg-forest-50 border-forest-200 text-forest-900',
-    badgeClass: 'bg-white text-forest-800 border-forest-200',
+    containerClass: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+    badgeClass: 'bg-white text-emerald-700 border-emerald-300',
     heading: 'Thời gian giữ phòng',
   },
   warning: {
     containerClass: 'bg-amber-50 border-amber-200 text-amber-900',
-    badgeClass: 'bg-white text-amber-800 border-amber-300',
+    badgeClass: 'bg-white text-amber-700 border-amber-300',
     heading: 'Sắp hết hạn giữ phòng',
   },
   expired: {
-    containerClass: 'bg-rose-50 border-rose-200 text-rose-800',
-    badgeClass: 'bg-white text-rose-700 border-rose-200',
+    containerClass: 'bg-rose-50 border-rose-200 text-rose-900',
+    badgeClass: 'bg-white text-rose-700 border-rose-300',
     heading: 'Hết thời hạn giữ phòng',
   },
 };
@@ -219,7 +202,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
   const statusMeta = lookupResult
     ? STATUS_BADGE_MAP[lookupResult.status] ?? {
         label: lookupResult.statusName,
-        badgeClass: 'bg-ivory-100 text-obsidian-900 border-ivory-300',
+        textClass: 'text-forest-950',
       }
     : null;
 
@@ -238,22 +221,23 @@ export const GuestMyBookingsDrawer: React.FC = () => {
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[80] bg-forest-950/60 backdrop-blur-sm flex justify-end"
+        className="fixed inset-0 z-[80] bg-[#06120D]/75 backdrop-blur-sm flex justify-end"
         onClick={() => dispatch(closeMyBookingsDrawer())}
       >
         <div
-          className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-slide-in-right"
+          className="w-full sm:max-w-md bg-[#FAF6EE] text-forest-950 border-l border-champagne-500/40 h-full shadow-2xl flex flex-col animate-slide-in-right"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-6 py-5 bg-forest-950 text-white flex items-center justify-between">
+          {/* Royal Emerald Header */}
+          <div className="px-5 sm:px-6 py-4 sm:py-5 pt-safe bg-[#091A13] border-b border-champagne-400/30 text-ivory-50 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-champagne-500/20 text-champagne-400 flex items-center justify-center">
-                <BookmarkIcon size={18} />
-              </div>
+              <RoyalSanctuaryCrest size="sm" className="text-champagne-300" />
               <div>
-                <h2 className="text-base font-bold">Đơn đặt phòng của tôi</h2>
-                <p className="text-xs text-slate-400">
-                  Theo dõi đơn, trạng thái đặt cọc &amp; quản lý lưu trú
+                <h2 className="font-display text-lg font-medium leading-tight text-ivory-50">
+                  Đơn đặt phòng của tôi
+                </h2>
+                <p className="text-xs text-champagne-300 mt-0.5">
+                  Theo dõi lịch lưu trú &amp; trạng thái đặt cọc
                 </p>
               </div>
             </div>
@@ -261,22 +245,22 @@ export const GuestMyBookingsDrawer: React.FC = () => {
               type="button"
               onClick={() => dispatch(closeMyBookingsDrawer())}
               aria-label="Đóng"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-sm text-ivory-200/75 hover:text-ivory-50 hover:bg-forest-800 transition"
             >
               <CloseIcon size={18} />
             </button>
           </div>
 
-          {/* Drawer Tabs */}
-          <div className="px-4 pt-3 pb-2 border-b border-ivory-200 flex gap-1.5 bg-ivory-50/50">
+          {/* Tabs */}
+          <div className="px-5 sm:px-6 pt-1 border-b border-champagne-500/30 flex gap-5 bg-[#F2ECE0] overflow-x-auto no-scrollbar">
             {guestAccount && (
               <button
                 type="button"
                 onClick={() => setActiveTab('account')}
-                className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-bold transition ${
+                className={`min-h-[44px] py-3 text-xs font-semibold uppercase tracking-[0.1em] border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'account'
-                    ? 'bg-obsidian-900 text-champagne-200 shadow-soft'
-                    : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
+                    ? 'border-champagne-600 text-forest-950'
+                    : 'border-transparent text-forest-900/55 hover:text-forest-950'
                 }`}
               >
                 Tài khoản ({accountBookings.length})
@@ -285,21 +269,21 @@ export const GuestMyBookingsDrawer: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('saved')}
-              className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] font-bold transition ${
+              className={`min-h-[44px] py-3 text-xs font-semibold uppercase tracking-[0.1em] border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'saved'
-                  ? 'bg-obsidian-900 text-white shadow-soft'
-                  : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
+                  ? 'border-champagne-600 text-forest-950'
+                  : 'border-transparent text-forest-900/55 hover:text-forest-950'
               }`}
             >
-              Phiếu đã lưu ({myBookings.length})
+              Đã lưu ({myBookings.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('lookup')}
-              className={`flex-1 inline-flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl text-[11px] font-bold transition ${
+              className={`min-h-[44px] py-3 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'lookup'
-                  ? 'bg-obsidian-900 text-white shadow-soft'
-                  : 'bg-white text-slate-600 border border-ivory-200 hover:text-obsidian-900'
+                  ? 'border-champagne-600 text-forest-950'
+                  : 'border-transparent text-forest-900/55 hover:text-forest-950'
               }`}
             >
               <SearchIcon size={12} />
@@ -307,53 +291,53 @@ export const GuestMyBookingsDrawer: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 pb-safe space-y-4">
             {activeTab === 'account' ? (
               !guestAccount ? (
-                <div className="rounded-2xl border border-dashed border-ivory-300 bg-ivory-50 p-8 text-center space-y-3 my-6">
-                  <UsersIcon size={26} className="mx-auto text-slate-300" />
-                  <p className="text-sm font-bold text-obsidian-900">
-                    Đăng nhập để đồng bộ lịch sử đặt phòng
+                <div className="rounded-md border border-dashed border-champagne-500/45 bg-white/75 p-8 text-center space-y-3 my-6">
+                  <UsersIcon size={24} className="mx-auto text-champagne-700" />
+                  <p className="font-display text-base font-medium text-forest-950">
+                    Đăng nhập để đồng bộ lịch sử lưu trú
                   </p>
                   <button
                     type="button"
                     onClick={() => dispatch(openGuestAuthModal())}
-                    className="px-4 py-2 rounded-xl bg-champagne-500 text-obsidian-950 text-xs font-bold"
+                    className="px-5 py-2.5 rounded-sm bg-royal-gold btn-gold-shimmer text-[#06120D] text-xs font-bold uppercase tracking-[0.12em] transition shadow-gold-glow"
                   >
-                    Đăng nhập / Đăng ký
+                    Đăng nhập thành viên
                   </button>
                 </div>
               ) : accountBookingsQuery.isLoading ? (
-                <div className="p-8 text-center text-xs text-slate-500">
+                <div className="p-8 text-center text-xs text-forest-900/65">
                   Đang đồng bộ đơn đặt phòng từ tài khoản {guestAccount.phone}...
                 </div>
               ) : accountBookings.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-ivory-300 bg-ivory-50 p-8 text-center space-y-2 my-6">
-                  <BookmarkIcon size={26} className="mx-auto text-slate-300" />
-                  <p className="text-sm font-bold text-obsidian-900">
+                <div className="rounded-md border border-dashed border-champagne-500/45 bg-white/75 p-8 text-center space-y-2 my-6">
+                  <BookmarkIcon size={24} className="mx-auto text-champagne-700" />
+                  <p className="font-display text-base font-medium text-forest-950">
                     Tài khoản {guestAccount.fullName} chưa có đơn nào
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-forest-900/65 leading-relaxed">
                     Khi bạn đặt phòng bằng SĐT {guestAccount.phone}, mọi đơn sẽ hiển thị tại đây.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <div className="rounded-xl bg-champagne-100/50 border border-champagne-400/40 px-3.5 py-2.5 space-y-1 text-xs">
+                <div className="space-y-4">
+                  <div className="rounded-sm bg-champagne-100/80 border border-champagne-400/60 px-4 py-3 space-y-1 text-xs">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 font-bold text-obsidian-900">
-                        {guestAccount.isVip && <StarIcon size={14} className="text-champagne-600" />}
+                      <div className="flex items-center gap-2 font-semibold text-forest-950">
+                        {guestAccount.isVip && <StarIcon size={13} className="text-champagne-700" />}
                         <span>{guestAccount.fullName}</span>
                         {guestAccount.isVip && (
-                          <span className="px-1.5 py-0.5 rounded bg-champagne-500 text-obsidian-950 text-[10px] font-bold">
-                            VIP
+                          <span className="text-[11px] text-champagne-700 font-semibold">
+                            · VIP
                           </span>
                         )}
                       </div>
-                      <span className="font-mono text-slate-600">{guestAccount.phone}</span>
+                      <span className="font-mono text-forest-900/75">{guestAccount.phone}</span>
                     </div>
                     {guestAccount.isVip && (
-                      <p className="text-[11px] text-amber-800">
+                      <p className="text-[11px] text-forest-900/75">
                         Đặc quyền VIP: Giảm 10% tiền phòng khi đặt &amp; giữ phòng 6 giờ.
                       </p>
                     )}
@@ -362,44 +346,42 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                   {accountBookings.map((b) => {
                     const st = STATUS_BADGE_MAP[b.status] ?? {
                       label: b.statusName,
-                      badgeClass: 'bg-ivory-100 text-obsidian-900 border-ivory-300',
+                      textClass: 'text-forest-950',
                     };
                     return (
                       <div
                         key={b.id}
-                        className="rounded-2xl border border-ivory-200 bg-white shadow-soft p-4 space-y-2.5 text-xs"
+                        className="rounded-md border border-champagne-500/35 bg-white shadow-soft p-4 space-y-2.5 text-xs"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-champagne-500/25">
                           <div>
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border mb-1 ${st.badgeClass}`}
-                            >
+                            <div className={`text-[11px] font-semibold mb-0.5 ${st.textClass}`}>
                               {st.label}
-                            </span>
-                            <h3 className="text-sm font-bold text-obsidian-900">
+                            </div>
+                            <h3 className="font-display text-sm font-semibold text-forest-950">
                               P.{b.roomNumber} — {b.roomTypeName}
                             </h3>
                           </div>
-                          <span className="font-mono text-[11px] font-bold text-champagne-700 bg-champagne-50 border border-champagne-200 px-2 py-0.5 rounded-lg">
+                          <span className="font-mono text-[10px] font-semibold text-forest-950 bg-[#F2ECE0] border border-champagne-500/35 px-2 py-0.5 rounded-sm">
                             {b.bookingCode}
                           </span>
                         </div>
 
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-forest-900/65">
                           <span>Nhận → Trả</span>
-                          <strong className="text-obsidian-900 tabular-nums">
+                          <strong className="text-forest-950 tabular-nums">
                             {formatDateVi(b.checkInDate)} → {formatDateVi(b.checkOutDate)}
                           </strong>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-forest-900/65">
                           <span>Tổng tiền / Đã cọc</span>
-                          <span className="font-mono font-bold text-obsidian-900">
+                          <span className="font-mono font-bold text-forest-950 tabular-nums">
                             {formatVnd(b.totalAmount)} ·{' '}
                             <span className="text-emerald-700">{formatVnd(b.paidAmount)}</span>
                           </span>
                         </div>
 
-                        <div className="pt-2 border-t border-ivory-100 flex justify-end">
+                        <div className="pt-2.5 border-t border-champagne-500/25 flex justify-end">
                           <button
                             type="button"
                             onClick={() => {
@@ -408,12 +390,12 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                               setLookupPhone(guestAccount.phone);
                               void executeLookup(b.bookingCode, guestAccount.phone);
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-obsidian-900 text-white text-[11px] font-bold hover:bg-obsidian-800 transition"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#091A13] hover:bg-forest-800 text-champagne-200 text-[11px] font-semibold uppercase tracking-[0.08em] transition"
                           >
                             {b.balanceDue > 0 && canGuestSelfCancel(b.status)
-                              ? 'Xem chi tiết & Hủy đơn'
+                              ? 'Chi tiết & Hủy đơn'
                               : 'Xem chi tiết'}
-                            <ArrowRightIcon size={12} />
+                            <ArrowRightIcon size={11} />
                           </button>
                         </div>
                       </div>
@@ -423,12 +405,12 @@ export const GuestMyBookingsDrawer: React.FC = () => {
               )
             ) : activeTab === 'saved' ? (
               myBookings.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-ivory-300 bg-ivory-50 p-10 text-center space-y-2.5 my-8">
-                  <BookmarkIcon size={26} className="mx-auto text-slate-300" />
-                  <p className="text-sm font-bold text-obsidian-900">
+                <div className="rounded-md border border-dashed border-champagne-500/45 bg-white/75 p-10 text-center space-y-2.5 my-8">
+                  <BookmarkIcon size={24} className="mx-auto text-champagne-700" />
+                  <p className="font-display text-base font-medium text-forest-950">
                     Bạn chưa có đơn đặt phòng nào
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-forest-900/65 leading-relaxed">
                     Khi bạn đặt phòng trên website ASA Grand, phiếu xác nhận sẽ tự động lưu tại đây để tiện đối chiếu và đặt cọc VietQR.
                   </p>
                 </div>
@@ -436,15 +418,15 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                 myBookings.map((item) => (
                   <div
                     key={item.bookingId}
-                    className="rounded-2xl border border-ivory-200 bg-ivory-50/70 p-4 space-y-3"
+                    className="rounded-md border border-champagne-500/35 bg-white shadow-soft p-4 space-y-3"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-champagne-500/25">
                       <div>
-                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mb-1.5">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 mb-0.5">
                           <CheckCircleIcon size={12} />
                           {item.syncedToServer ? 'Đã xác nhận hệ thống' : 'Phiếu lưu tạm'}
                         </div>
-                        <h3 className="text-sm font-bold text-obsidian-900">
+                        <h3 className="font-display text-sm font-semibold text-forest-950">
                           P.{item.roomNumber} — {item.roomTypeName}
                         </h3>
                       </div>
@@ -454,33 +436,33 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                         onClick={() => dispatch(removeGuestBookingReceipt(item.bookingId))}
                         title="Xóa khỏi lịch sử trình duyệt"
                         aria-label={`Xóa phiếu ${item.bookingId} khỏi lịch sử trình duyệt`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                        className="p-1.5 rounded-sm text-forest-900/45 hover:text-rose-600 hover:bg-rose-50 transition"
                       >
                         <TrashIcon size={14} />
                       </button>
                     </div>
 
-                    <div className="space-y-1.5 text-xs text-slate-600">
+                    <div className="space-y-1.5 text-xs text-forest-900/70">
                       <div className="flex items-center justify-between">
                         <span>Khách hàng</span>
-                        <strong className="text-obsidian-900">{item.guestName}</strong>
+                        <strong className="text-forest-950">{item.guestName}</strong>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>SĐT</span>
-                        <span className="font-mono text-obsidian-900">{item.guestPhone}</span>
+                        <span className="font-mono text-forest-950">{item.guestPhone}</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1">
                           <CalendarIcon size={12} /> Lịch lưu trú
                         </span>
-                        <span className="font-semibold text-obsidian-900 tabular-nums">
+                        <span className="font-semibold text-forest-950 tabular-nums">
                           {formatDateVi(item.checkInDate)} → {formatDateVi(item.checkOutDate)} (
                           {item.nights} đêm)
                         </span>
                       </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-ivory-200">
-                        <span className="font-semibold text-obsidian-900">Tổng dự kiến</span>
-                        <span className="font-mono font-extrabold text-champagne-600 tabular-nums">
+                      <div className="flex items-center justify-between pt-2 border-t border-champagne-500/25">
+                        <span className="font-semibold text-forest-950">Tổng dự kiến</span>
+                        <span className="font-mono font-bold text-champagne-700 tabular-nums">
                           {formatVnd(item.totalAmount)}
                         </span>
                       </div>
@@ -494,17 +476,17 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="font-mono text-[10px] text-slate-400 truncate">
-                        Mã đơn: {item.bookingCode || item.bookingId}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-champagne-500/25">
+                      <div className="font-mono text-[10px] text-forest-900/55 truncate">
+                        Mã: {item.bookingCode || item.bookingId}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleOpenSavedReceiptInLookup(item)}
-                        className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-ivory-300 hover:border-forest-600 hover:text-forest-700 text-[11px] font-bold text-obsidian-900 transition"
+                        className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-champagne-500/45 bg-[#FAF6EE] hover:border-forest-900 text-[11px] font-semibold text-forest-950 transition"
                       >
                         Tra cứu &amp; quản lý
-                        <ArrowRightIcon size={12} />
+                        <ArrowRightIcon size={11} />
                       </button>
                     </div>
                   </div>
@@ -514,10 +496,10 @@ export const GuestMyBookingsDrawer: React.FC = () => {
               <div className="space-y-4">
                 <form
                   onSubmit={handleLookupSubmit}
-                  className="rounded-2xl border border-ivory-200 bg-ivory-50/70 p-4 space-y-3"
+                  className="rounded-md border border-champagne-500/35 bg-[#F2ECE0] p-4 space-y-3"
                 >
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-forest-900/80 mb-1">
                       Mã đặt phòng hoặc Booking ID
                     </label>
                     <input
@@ -525,12 +507,12 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       value={lookupCode}
                       onChange={(e) => setLookupCode(e.target.value)}
                       placeholder="VD: BK-20261202-... hoặc UUID"
-                      className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white font-mono text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-sm border border-champagne-500/45 bg-white font-mono text-base sm:text-xs text-forest-950 placeholder:text-forest-900/40 outline-none focus:border-forest-800 transition"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    <label className="block text-xs font-medium text-forest-900/80 mb-1">
                       Số điện thoại đã đặt
                     </label>
                     <input
@@ -538,56 +520,51 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       value={lookupPhone}
                       onChange={(e) => setLookupPhone(e.target.value)}
                       placeholder="VD: 0901234567"
-                      className="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-white font-mono text-xs text-obsidian-900 outline-none focus:border-obsidian-900 transition"
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-sm border border-champagne-500/45 bg-white font-mono text-base sm:text-xs text-forest-950 placeholder:text-forest-900/40 outline-none focus:border-forest-800 transition"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={isSearching}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-60 text-white text-xs font-bold transition"
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 py-2.5 rounded-sm bg-[#091A13] hover:bg-forest-800 disabled:opacity-60 text-champagne-200 text-xs font-semibold uppercase tracking-[0.12em] transition-colors"
                   >
-                    {isSearching ? <SpinnerIcon size={14} /> : <SearchIcon size={14} />}
+                    {isSearching ? <SpinnerIcon size={13} /> : <SearchIcon size={13} />}
                     {isSearching ? 'Đang tra cứu hệ thống...' : 'Tra cứu đơn đặt phòng'}
                   </button>
                 </form>
 
                 {lookupError && (
-                  <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 font-medium">
+                  <div className="rounded-sm border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 font-medium">
                     {lookupError}
                   </div>
                 )}
 
                 {lookupResult && statusMeta && (
-                  <div className="rounded-2xl border border-ivory-200 bg-white shadow-soft p-4 space-y-3.5">
-                    <div className="flex items-start justify-between gap-2">
+                  <div className="rounded-md border border-champagne-500/35 bg-white shadow-soft p-5 space-y-3.5">
+                    <div className="flex items-start justify-between gap-2 pb-3 border-b border-champagne-500/25">
                       <div>
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full mb-1.5 ${statusMeta.badgeClass}`}
-                        >
+                        <span className={`block text-[11px] font-semibold mb-0.5 ${statusMeta.textClass}`}>
                           {statusMeta.label}
                         </span>
-                        <h3 className="text-sm font-bold text-obsidian-900">
+                        <h3 className="font-display text-base font-semibold text-forest-950">
                           P.{lookupResult.roomNumber} — {lookupResult.roomTypeName}
                         </h3>
                       </div>
-                      <span className="font-mono text-[11px] font-bold text-champagne-700 bg-champagne-50 border border-champagne-200 px-2 py-1 rounded-lg">
+                      <span className="font-mono text-[10px] font-semibold text-forest-950 bg-[#F2ECE0] border border-champagne-500/35 px-2 py-1 rounded-sm">
                         {lookupResult.bookingCode}
                       </span>
                     </div>
 
-                    {/* Live Hold Countdown Banner */}
                     {holdCountdown && holdStyle && (
-                      <div
-                        className={`rounded-xl border p-3 space-y-1.5 ${holdStyle.containerClass}`}
-                      >
+                      <div className={`rounded-sm border p-3 space-y-1.5 ${holdStyle.containerClass}`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
                             <ClockIcon size={13} />
                             {holdStyle.heading}
                           </span>
                           <span
-                            className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border tabular-nums ${holdStyle.badgeClass}`}
+                            className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-sm border tabular-nums ${holdStyle.badgeClass}`}
                           >
                             {holdCountdown.label}
                           </span>
@@ -606,20 +583,20 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="space-y-1.5 text-xs text-slate-600">
+                    <div className="space-y-1.5 text-xs text-forest-900/70">
                       <div className="flex items-center justify-between">
                         <span>Khách hàng</span>
-                        <strong className="text-obsidian-900">{lookupResult.guestName}</strong>
+                        <strong className="text-forest-950">{lookupResult.guestName}</strong>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>SĐT đăng ký</span>
-                        <span className="font-mono text-obsidian-900">
+                        <span className="font-mono text-forest-950">
                           {lookupResult.maskedPhone}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>Nhận → Trả phòng</span>
-                        <span className="font-semibold text-obsidian-900 tabular-nums">
+                        <span className="font-semibold text-forest-950 tabular-nums">
                           {formatDateVi(lookupResult.checkInDate)} →{' '}
                           {formatDateVi(lookupResult.checkOutDate)}
                         </span>
@@ -627,19 +604,19 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                       {lookupResult.posCharges > 0 && (
                         <div className="flex items-center justify-between">
                           <span>Dịch vụ nhà hàng (POS)</span>
-                          <span className="font-mono font-semibold text-obsidian-900 tabular-nums">
+                          <span className="font-mono font-semibold text-forest-950 tabular-nums">
                             {formatVnd(lookupResult.posCharges)}
                           </span>
                         </div>
                       )}
                       {lookupResult.holdNote && (
-                        <div className="rounded-xl bg-amber-50/70 border border-amber-200/70 px-3 py-2 text-[11px] text-amber-800">
+                        <div className="rounded-sm bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
                           Ghi chú lễ tân: {lookupResult.holdNote}
                         </div>
                       )}
-                      <div className="flex items-center justify-between pt-2 border-t border-ivory-200">
-                        <span className="font-semibold text-obsidian-900">Tổng chi phí</span>
-                        <span className="font-mono font-bold text-obsidian-900 tabular-nums">
+                      <div className="flex items-center justify-between pt-2.5 border-t border-champagne-500/25">
+                        <span className="font-semibold text-forest-950">Tổng chi phí</span>
+                        <span className="font-mono font-bold text-forest-950 tabular-nums">
                           {formatVnd(lookupResult.totalAmount)}
                         </span>
                       </div>
@@ -658,8 +635,8 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                         </div>
                       )}
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-obsidian-900">Còn lại</span>
-                        <span className="font-mono font-extrabold text-champagne-600 tabular-nums">
+                        <span className="font-semibold text-forest-950">Còn lại</span>
+                        <span className="font-mono font-bold text-champagne-700 tabular-nums">
                           {formatVnd(
                             lookupResult.balanceDue ??
                               Math.max(0, lookupResult.totalAmount - (lookupResult.paidAmount ?? 0))
@@ -672,77 +649,78 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                     {canGuestSelfCancel(lookupResult.status) &&
                     ((lookupResult.paidAmount ?? 0) > 0 ||
                       (lookupResult.pendingDepositAmount ?? 0) > 0) ? (
-                      <div className="pt-2 border-t border-ivory-200">
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-900">
+                      <div className="pt-2.5 border-t border-champagne-500/25">
+                        <div className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
                           Đơn đã có khoản đặt cọc hoặc giao dịch đang chờ xác minh — không thể tự hủy trực tuyến. Vui lòng liên hệ lễ tân để được hỗ trợ hoàn cọc.
                         </div>
                       </div>
                     ) : (
                       canGuestSelfCancel(lookupResult.status) && (
-                      <div className="pt-2 border-t border-ivory-200 space-y-2.5">
-                        {!isConfirmingCancel ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelError(null);
-                              setIsConfirmingCancel(true);
-                            }}
-                            className="w-full py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-bold transition"
-                          >
-                            Hủy đặt phòng
-                          </button>
-                        ) : (
-                          <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 space-y-3">
-                            <div className="flex items-start gap-2 text-rose-800">
-                              <AlertCircleIcon
-                                size={16}
-                                className="shrink-0 mt-0.5 text-rose-600"
-                              />
-                              <div className="space-y-1 text-xs">
-                                <p className="font-bold">Xác nhận hủy đặt phòng?</p>
-                                <p className="text-[11px] text-rose-700 leading-relaxed">
-                                  Bạn sắp hủy đơn{' '}
-                                  <span className="font-mono font-bold">
-                                    {lookupResult.bookingCode}
-                                  </span>{' '}
-                                  tại phòng{' '}
-                                  <span className="font-bold">P.{lookupResult.roomNumber}</span>.
-                                </p>
+                        <div className="pt-2.5 border-t border-champagne-500/25 space-y-2.5">
+                          {!isConfirmingCancel ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelError(null);
+                                setIsConfirmingCancel(true);
+                              }}
+                              className="w-full py-2.5 px-3 rounded-sm border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold uppercase tracking-[0.1em] transition"
+                            >
+                              Hủy đặt phòng
+                            </button>
+                          ) : (
+                            <div className="rounded-sm border border-rose-200 bg-rose-50 p-3.5 space-y-3">
+                              <div className="flex items-start gap-2 text-rose-900">
+                                <AlertCircleIcon
+                                  size={16}
+                                  className="shrink-0 mt-0.5 text-rose-600"
+                                />
+                                <div className="space-y-1 text-xs">
+                                  <p className="font-bold">Xác nhận hủy đặt phòng?</p>
+                                  <p className="text-[11px] text-rose-800 leading-relaxed">
+                                    Bạn sắp hủy đơn{' '}
+                                    <span className="font-mono font-bold">
+                                      {lookupResult.bookingCode}
+                                    </span>{' '}
+                                    tại phòng{' '}
+                                    <span className="font-bold">P.{lookupResult.roomNumber}</span>.
+                                  </p>
+                                </div>
+                              </div>
+
+                              {cancelError && (
+                                <div className="rounded-sm border border-rose-300 bg-white px-3 py-2 text-[11px] text-rose-700 font-medium">
+                                  {cancelError}
+                                </div>
+                              )}
+
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={cancelMutation.isPending}
+                                  onClick={() => {
+                                    setIsConfirmingCancel(false);
+                                    setCancelError(null);
+                                  }}
+                                  className="flex-1 py-2 px-3 rounded-sm bg-white border border-champagne-500/45 hover:border-forest-900 disabled:opacity-60 text-forest-950 text-xs font-semibold transition"
+                                >
+                                  Giữ lại đơn
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={cancelMutation.isPending}
+                                  onClick={() => void handleConfirmCancel()}
+                                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-sm bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold transition"
+                                >
+                                  {cancelMutation.isPending && <SpinnerIcon size={13} />}
+                                  {cancelMutation.isPending ? 'Đang hủy...' : 'Xác nhận hủy'}
+                                </button>
                               </div>
                             </div>
-
-                            {cancelError && (
-                              <div className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-[11px] text-rose-700 font-medium">
-                                {cancelError}
-                              </div>
-                            )}
-
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                disabled={cancelMutation.isPending}
-                                onClick={() => {
-                                  setIsConfirmingCancel(false);
-                                  setCancelError(null);
-                                }}
-                                className="flex-1 py-2 px-3 rounded-lg bg-white border border-ivory-300 hover:bg-ivory-50 disabled:opacity-60 text-obsidian-900 text-xs font-bold transition"
-                              >
-                                Giữ lại đơn
-                              </button>
-                              <button
-                                type="button"
-                                disabled={cancelMutation.isPending}
-                                onClick={() => void handleConfirmCancel()}
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold transition"
-                              >
-                                {cancelMutation.isPending && <SpinnerIcon size={13} />}
-                                {cancelMutation.isPending ? 'Đang hủy...' : 'Xác nhận hủy'}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                          )}
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </div>

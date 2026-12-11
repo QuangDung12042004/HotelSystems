@@ -7,6 +7,7 @@ import {
 
 const GUEST_BOOKINGS_KEY = 'asa_pms_guest_bookings';
 const GUEST_AUTH_KEY = 'asa_pms_guest_auth';
+const GUEST_FAVORITES_KEY = 'asa_pms_guest_favorites';
 
 const loadBookings = (): GuestBookingReceipt[] => {
   try {
@@ -24,6 +25,25 @@ const saveBookings = (items: GuestBookingReceipt[]) => {
     localStorage.setItem(GUEST_BOOKINGS_KEY, JSON.stringify(items));
   } catch {
     // ignore storage quota errors
+  }
+};
+
+const loadFavoriteRoomIds = (): string[] => {
+  try {
+    const raw = localStorage.getItem(GUEST_FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveFavoriteRoomIds = (ids: string[]) => {
+  try {
+    localStorage.setItem(GUEST_FAVORITES_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore storage errors
   }
 };
 
@@ -50,11 +70,17 @@ const saveGuestAccount = (account: GuestAccountUser | null) => {
   }
 };
 
+export type ConciergeServiceTab = 'dining' | 'spa';
+
 interface GuestState {
   selectedBookingRoom: PublicRoomItem | null;
   previewRoom: PublicRoomItem | null;
   isMyBookingsOpen: boolean;
   isGuestAuthModalOpen: boolean;
+  isCompareModalOpen: boolean;
+  conciergeModalTab: ConciergeServiceTab | null;
+  favoriteRoomIds: string[];
+  compareRoomIds: string[];
   guestAccount: GuestAccountUser | null;
   myBookings: GuestBookingReceipt[];
 }
@@ -64,6 +90,10 @@ const initialState: GuestState = {
   previewRoom: null,
   isMyBookingsOpen: false,
   isGuestAuthModalOpen: false,
+  isCompareModalOpen: false,
+  conciergeModalTab: null,
+  favoriteRoomIds: loadFavoriteRoomIds(),
+  compareRoomIds: [],
   guestAccount: loadGuestAccount(),
   myBookings: loadBookings(),
 };
@@ -74,6 +104,7 @@ const guestSlice = createSlice({
   reducers: {
     openGuestBookingModal: (state, action: PayloadAction<PublicRoomItem>) => {
       state.previewRoom = null;
+      state.isCompareModalOpen = false;
       state.selectedBookingRoom = action.payload;
     },
     closeGuestBookingModal: (state) => {
@@ -96,6 +127,41 @@ const guestSlice = createSlice({
     },
     closeGuestAuthModal: (state) => {
       state.isGuestAuthModalOpen = false;
+    },
+    openCompareModal: (state) => {
+      state.isCompareModalOpen = true;
+    },
+    closeCompareModal: (state) => {
+      state.isCompareModalOpen = false;
+    },
+    openConciergeModal: (state, action: PayloadAction<ConciergeServiceTab>) => {
+      state.conciergeModalTab = action.payload;
+    },
+    closeConciergeModal: (state) => {
+      state.conciergeModalTab = null;
+    },
+    toggleFavoriteRoom: (state, action: PayloadAction<string>) => {
+      const id = action.payload;
+      if (state.favoriteRoomIds.includes(id)) {
+        state.favoriteRoomIds = state.favoriteRoomIds.filter((x) => x !== id);
+      } else {
+        state.favoriteRoomIds.unshift(id);
+      }
+      saveFavoriteRoomIds(state.favoriteRoomIds);
+    },
+    toggleCompareRoom: (state, action: PayloadAction<string>) => {
+      const id = action.payload;
+      if (state.compareRoomIds.includes(id)) {
+        state.compareRoomIds = state.compareRoomIds.filter((x) => x !== id);
+      } else if (state.compareRoomIds.length < 3) {
+        state.compareRoomIds.push(id);
+      } else {
+        state.compareRoomIds = [...state.compareRoomIds.slice(1), id];
+      }
+    },
+    clearCompareRooms: (state) => {
+      state.compareRoomIds = [];
+      state.isCompareModalOpen = false;
     },
     setGuestAccount: (state, action: PayloadAction<GuestAccountUser>) => {
       state.guestAccount = action.payload;
@@ -147,6 +213,13 @@ export const {
   closeMyBookingsDrawer,
   openGuestAuthModal,
   closeGuestAuthModal,
+  openCompareModal,
+  closeCompareModal,
+  openConciergeModal,
+  closeConciergeModal,
+  toggleFavoriteRoom,
+  toggleCompareRoom,
+  clearCompareRooms,
   setGuestAccount,
   logoutGuestAccount,
   addGuestBookingReceipt,

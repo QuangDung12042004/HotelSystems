@@ -7,6 +7,7 @@ import {
   formatVnd,
   toDateInputValue,
 } from '../../utils/format';
+import { printHtmlDocument } from '../../utils/print';
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -71,14 +72,12 @@ export const ReportsWorkspaceView: React.FC = () => {
   }, [report?.invoices, selectedDate]);
 
   const handlePrintInvoice = (inv: InvoiceSummaryItem) => {
-    const win = window.open('', '_blank', 'width=480,height=720');
-    if (!win) return;
 
     const escapeHtml = (val: string) =>
       val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const nights = calculateNights(inv.checkInDate, inv.checkOutDate);
 
-    win.document.write(`<!doctype html>
+    printHtmlDocument(`<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
@@ -111,9 +110,6 @@ export const ReportsWorkspaceView: React.FC = () => {
   <div class="foot">Cảm ơn Quý khách đã lưu trú tại ASA Grand Hotel!</div>
 </body>
 </html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   };
 
   return (

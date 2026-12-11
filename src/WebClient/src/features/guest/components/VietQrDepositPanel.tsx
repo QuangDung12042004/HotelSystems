@@ -78,12 +78,12 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
 
   if (balanceDue <= 0 && paidAmount > 0) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-xs text-emerald-900 flex items-center gap-2.5">
+      <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 flex items-center gap-2.5 text-left">
         <CheckCircleIcon size={18} className="text-emerald-600 shrink-0" />
         <div>
-          <div className="font-bold">Đơn đặt phòng đã được thanh toán đủ</div>
-          <div className="text-[11px] text-emerald-700 mt-0.5">
-            Đã thanh toán: <strong className="font-mono">{formatVnd(paidAmount)}</strong> /{' '}
+          <div className="font-bold text-emerald-950">Đơn đặt phòng đã được thanh toán đủ</div>
+          <div className="text-[11px] text-emerald-800 mt-0.5">
+            Đã thanh toán: <strong className="font-mono text-emerald-700">{formatVnd(paidAmount)}</strong> /{' '}
             {formatVnd(totalAmount)}
           </div>
         </div>
@@ -93,7 +93,7 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
 
   if (pendingDepositAmount > 0 && remaining <= 0) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 flex items-center gap-2.5 text-left">
+      <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 flex items-center gap-2.5 text-left">
         <CheckCircleIcon size={18} className="text-amber-600 shrink-0" />
         <div>
           <div className="font-bold">Đã tiếp nhận yêu cầu xác nhận cọc</div>
@@ -106,9 +106,9 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-champagne-400/50 bg-champagne-100/25 p-4 space-y-3.5 text-left">
+    <div className="rounded-md border border-champagne-500/40 bg-champagne-100/25 text-obsidian-900 p-4 space-y-3.5 text-left">
       {pendingDepositAmount > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+        <div className="rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
           Đã khai báo cọc <strong className="font-mono">{formatVnd(pendingDepositAmount)}</strong> (chờ lễ tân đối soát). Đơn của bạn được bảo vệ không tự hủy trong lúc chờ duyệt.
         </div>
       )}
@@ -117,7 +117,7 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
           <div className="text-xs font-bold text-obsidian-900">
             Đặt cọc giữ phòng nhanh qua VietQR
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[11px] text-forest-900/70">
             {paidAmount > 0 ? (
               <>
                 Đã cọc <strong className="text-emerald-700">{formatVnd(paidAmount)}</strong> · Còn
@@ -139,10 +139,10 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
               key={tier.percent}
               type="button"
               onClick={() => setSelectedPercent(tier.percent)}
-              className={`py-2 px-2 rounded-xl border text-xs font-bold transition ${
+              className={`min-h-[40px] py-2 px-2 rounded-sm border text-xs font-semibold transition ${
                 active
-                  ? 'border-obsidian-900 bg-obsidian-900 text-champagne-200 shadow-sm'
-                  : 'border-ivory-300 bg-white text-obsidian-900 hover:bg-ivory-50'
+                  ? 'border-champagne-600 bg-[#091A13] text-champagne-200 shadow-sm'
+                  : 'border-champagne-500/40 bg-white text-forest-900/80 hover:text-forest-950 hover:border-forest-800'
               }`}
             >
               {tier.label}
@@ -152,8 +152,8 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
       </div>
 
       {/* QR + Bank Info */}
-      <div className="rounded-xl bg-white border border-ivory-200 p-3.5 flex flex-col sm:flex-row items-center gap-4">
-        <div className="w-36 h-36 rounded-xl border border-ivory-200 bg-ivory-50 overflow-hidden shrink-0 flex items-center justify-center">
+      <div className="rounded-md bg-white border border-champagne-500/35 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+        <div className="w-36 h-36 rounded-sm border border-champagne-500/35 bg-white p-1.5 overflow-hidden shrink-0 flex items-center justify-center">
           <img
             src={qrUrl}
             alt={`VietQR ${bookingCode}`}
@@ -163,29 +163,29 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
 
         <div className="flex-1 w-full space-y-1.5 text-xs">
           <div className="flex justify-between">
-            <span className="text-slate-500">Ngân hàng</span>
+            <span className="text-forest-900/65">Ngân hàng</span>
             <strong className="text-obsidian-900">{VIETQR_BANK.bankName}</strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Số tài khoản</span>
+            <span className="text-forest-900/65">Số tài khoản</span>
             <strong className="font-mono text-obsidian-900">{VIETQR_BANK.accountNo}</strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Chủ tài khoản</span>
+            <span className="text-forest-900/65">Chủ tài khoản</span>
             <strong className="text-obsidian-900">{VIETQR_BANK.accountDisplayName}</strong>
           </div>
-          <div className="flex justify-between items-center pt-1 border-t border-ivory-100">
-            <span className="text-slate-500">Số tiền cọc</span>
-            <strong className="font-mono text-sm text-champagne-600">
+          <div className="flex justify-between items-center pt-1.5 border-t border-champagne-500/25">
+            <span className="text-forest-900/65">Số tiền cọc</span>
+            <strong className="font-mono text-sm text-champagne-700">
               {formatVnd(depositAmount)}
             </strong>
           </div>
           <div className="flex justify-between items-center gap-2">
-            <span className="text-slate-500">Nội dung CK</span>
+            <span className="text-forest-900/65">Nội dung CK</span>
             <button
               type="button"
               onClick={handleCopyMemo}
-              className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-ivory-100 hover:bg-ivory-200 text-obsidian-900 transition"
+              className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-sm bg-[#F2ECE0] hover:bg-champagne-200/70 border border-champagne-500/40 text-forest-950 transition"
               title="Bấm để sao chép nội dung chuyển khoản"
             >
               {copiedMemo ? 'Đã copy ✓' : transferMemo}
@@ -195,8 +195,8 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
       </div>
 
       {depositMutation.isError && (
-        <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 flex items-start gap-1.5">
-          <AlertCircleIcon size={14} className="shrink-0 mt-0.5" />
+        <div className="p-2.5 rounded-sm bg-rose-50 border border-rose-200 text-[11px] text-rose-700 flex items-start gap-1.5">
+          <AlertCircleIcon size={14} className="shrink-0 mt-0.5 text-rose-600" />
           <span>{depositMutation.error.message}</span>
         </div>
       )}
@@ -207,13 +207,13 @@ export const VietQrDepositPanel: React.FC<VietQrDepositPanelProps> = ({
           value={transactionRef}
           onChange={(e) => setTransactionRef(e.target.value)}
           placeholder="Mã giao dịch ngân hàng (tùy chọn, VD: FT2612...)"
-          className="flex-1 rounded-xl border border-ivory-300 bg-white px-3 py-2 text-xs font-mono outline-none focus:border-obsidian-900"
+          className="flex-1 min-h-[42px] rounded-sm border border-champagne-500/45 bg-white px-3 py-2 text-xs font-mono text-obsidian-900 placeholder:text-forest-900/40 outline-none focus:border-forest-800"
         />
         <button
           type="button"
           disabled={!syncedToServer || depositMutation.isPending}
           onClick={handleConfirmDeposit}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition shadow-sm"
+          className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors shadow-sm"
         >
           {depositMutation.isPending ? <SpinnerIcon size={14} /> : <CheckIcon size={14} />}
           {depositMutation.isPending

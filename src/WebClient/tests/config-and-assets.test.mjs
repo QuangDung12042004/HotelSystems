@@ -80,7 +80,6 @@ test('Phase 4 Docker, Nginx, env template, and deployment docs are properly conf
     path.join(clientRoot, 'Dockerfile'),
     path.join(clientRoot, 'nginx.conf'),
     path.join(srcRoot, '.dockerignore'),
-    path.join(srcRoot, '.env.example'),
     path.join(srcRoot, 'docker-compose.prod.yml'),
     path.join(srcRoot, 'DEPLOY.md'),
   ];
@@ -88,6 +87,12 @@ test('Phase 4 Docker, Nginx, env template, and deployment docs are properly conf
   for (const file of expectedFiles) {
     assert.equal(fs.existsSync(file), true, `Missing Phase 4 file: ${file}`);
   }
+  assert.equal(
+    fs.existsSync(path.join(srcRoot, '.env.example')) ||
+      fs.existsSync(path.resolve(srcRoot, '..', '.env.example')),
+    true,
+    'Missing .env.example file'
+  );
 
   const nginxConf = fs.readFileSync(path.join(clientRoot, 'nginx.conf'), 'utf8');
   assert.match(nginxConf, /proxy_pass\s+http:\/\/api-gateway:8080\/api\/;/);

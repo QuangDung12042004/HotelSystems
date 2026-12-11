@@ -1,10 +1,10 @@
-﻿import axios, { AxiosRequestConfig } from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
 
 export const AUTH_STORAGE_KEY = 'asa_pms_auth';
 
 export const API_BASE_URL =
   (import.meta as ImportMeta & { env?: { VITE_API_BASE_URL?: string } }).env
-    ?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+    ?.VITE_API_BASE_URL || '/api';
 
 export const axiosClient = axios.create({
   baseURL: API_BASE_URL,

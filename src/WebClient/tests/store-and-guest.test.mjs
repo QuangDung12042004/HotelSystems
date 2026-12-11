@@ -146,11 +146,11 @@ test('guestSlice: preview/booking modals and receipt persistence', () => {
 
 test('getRoomVisualProfile maps VIP/Suite and Deluxe rooms to Forest Sanctuary assets', () => {
   const suiteProfile = guestTypesMod.getRoomVisualProfile('SUT', 'President VIP Suite');
-  assert.equal(suiteProfile.image, '/images/forest-suite.jpg');
+  assert.equal(suiteProfile.image, '/images/room-sanctuary-suite.jpg');
   assert.equal(suiteProfile.areaSqm, 78);
 
   const deluxeProfile = guestTypesMod.getRoomVisualProfile('DLX', 'Deluxe Forest View');
-  assert.equal(deluxeProfile.image, '/images/forest-deluxe.jpg');
+  assert.equal(deluxeProfile.image, '/images/room-sanctuary-deluxe.jpg');
   assert.equal(deluxeProfile.areaSqm, 42);
 });
 
@@ -172,12 +172,46 @@ test('5 floors x 10 room types = 50 rooms with 10 distinct photos and views', ()
   const uniqueImages = new Set();
   const uniqueViews = new Set();
   for (const [code, name] of typeMap.entries()) {
-    const visual = guestTypesMod.getRoomVisualProfile(code, name);
+    const visual = guestTypesMod.getRoomVisualProfile(code, name, 1);
     uniqueImages.add(visual.image);
     uniqueViews.add(visual.viewLabel);
   }
   assert.equal(uniqueImages.size, 10);
   assert.equal(uniqueViews.size, 10);
+
+  // All 50 rooms (5 floors x 10 room types) have 50 completely unique elevated VIP photos
+  const allFiftyImages = new Set(
+    rooms.map((r) =>
+      guestTypesMod.getRoomVisualProfile(r.roomTypeCode, r.roomTypeName, {
+        floor: r.floor,
+        roomNumber: r.roomNumber,
+      }).image
+    )
+  );
+  assert.equal(allFiftyImages.size, 50);
+
+  const f1Villa = guestTypesMod.getRoomVisualProfile('PRE', 'Presidential Forest Villa', 1);
+  const f5Villa = guestTypesMod.getRoomVisualProfile('PRE', 'Presidential Forest Villa', 5);
+  assert.ok(f5Villa.areaSqm > f1Villa.areaSqm);
+
+  // Boutique curation keeps 4-5 architecturally matched rooms per floor (21 total)
+  const curated = guestTypesMod.curateBoutiqueRooms(rooms);
+  assert.equal(curated.length, 21);
+  const floor1Codes = curated.filter((r) => r.floor === 1).map((r) => r.roomTypeCode);
+  assert.deepEqual(floor1Codes, ['GDN', 'STR', 'ZEN', 'POL', 'FAM']);
+  const curatedImages = new Set(
+    curated.map((r) =>
+      guestTypesMod.getRoomVisualProfile(r.roomTypeCode, r.roomTypeName, {
+        floor: r.floor,
+        roomNumber: r.roomNumber,
+      }).image
+    )
+  );
+  assert.equal(curatedImages.size, 21);
+  for (let fl = 1; fl <= 5; fl += 1) {
+    const count = curated.filter((r) => r.floor === fl).length;
+    assert.ok(count >= 4 && count <= 5, `Floor ${fl} should have 4-5 rooms, got ${count}`);
+  }
 });
 
 test('cancelPublicBooking trims payload, posts to /bookings/public/cancel, and returns Cancelled state', async () => {

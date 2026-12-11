@@ -18,6 +18,7 @@ import {
   formatVnd,
 } from '../../../utils/format';
 import { buildVietQrUrl, VIETQR_BANK } from '../../../utils/vietqr';
+import { printHtmlDocument } from '../../../utils/print';
 import {
   AlertCircleIcon,
   CloseIcon,
@@ -84,8 +85,6 @@ export const CheckOutModal: React.FC = () => {
   };
 
   const handlePrintInvoice = () => {
-    const win = window.open('', '_blank', 'width=480,height=740');
-    if (!win) return;
 
     const escapeHtml = (val: string) =>
       val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -105,7 +104,7 @@ export const CheckOutModal: React.FC = () => {
         : `<div class="row"><span>Tiền phòng (${nights} đêm):</span><span>${formatVnd(roomSubtotal)}</span></div>
            <div class="row"><span>Phí POS nhà hàng đã treo:</span><span>${formatVnd(existingPosCharges)}</span></div>`;
 
-    win.document.write(`<!doctype html>
+    printHtmlDocument(`<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
@@ -138,9 +137,6 @@ export const CheckOutModal: React.FC = () => {
   <div class="foot">Cảm ơn Quý khách đã lưu trú tại ASA Grand Hotel!</div>
 </body>
 </html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   };
 
   const addPreset = (delta: number) => {
