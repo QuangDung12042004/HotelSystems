@@ -24,50 +24,100 @@ export const ParallaxFrame: React.FC<ParallaxFrameProps> = ({
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) return;
 
+    const container = containerRef.current;
+    if (!container) return;
+
     let rafId = 0;
+    let isVisible = false;
+    let viewportHeight = window.innerHeight || 900;
 
     const update = () => {
       rafId = 0;
-      const container = containerRef.current;
+      const node = containerRef.current;
       const inner = innerRef.current;
-      if (!container || !inner) return;
+      if (!node || !inner) return;
 
       if (document.documentElement.getAttribute('data-motion') === 'paused') {
         inner.style.transform = 'translate3d(0, 0, 0) scale(1.06)';
         return;
       }
 
-      const rect = container.getBoundingClientRect();
-      const vh = window.innerHeight || 900;
-      if (rect.bottom < -60 || rect.top > vh + 60) return;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom < -60 || rect.top > viewportHeight + 60) return;
 
-      const progress = (rect.top + rect.height * 0.5 - vh * 0.5) / (vh + rect.height);
+      const progress =
+        (rect.top + rect.height * 0.5 - viewportHeight * 0.5) / (viewportHeight + rect.height);
       const offset = Math.max(-amplitude, Math.min(amplitude, progress * amplitude * 2.1));
-      inner.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale(1.08)`;
+      inner.style.transform = `translate3d(0, ${offset.toFixed(2)}px, 0) scale(1.08)`;
     };
 
     const schedule = () => {
+      if (!isVisible) return;
       if (!rafId) {
         rafId = window.requestAnimationFrame(update);
       }
     };
 
-    update();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+    const handleResize = () => {
+      viewportHeight = window.innerHeight || 900;
+      schedule();
+    };
+
+    const startListening = () => {
+      if (isVisible) return;
+      isVisible = true;
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', handleResize, { passive: true });
+      schedule();
+    };
+
+    const stopListening = () => {
+      if (!isVisible) return;
+      isVisible = false;
       window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('resize', handleResize);
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry?.isIntersecting) {
+            startListening();
+          } else {
+            stopListening();
+          }
+        },
+        { rootMargin: '120px 0px 120px 0px' }
+      );
+      observer.observe(container);
+    } else {
+      startListening();
+    }
+
+    return () => {
+      observer?.disconnect();
+      stopListening();
     };
   }, [amplitude]);
 
   return (
-    <div ref={containerRef} className={`relative overflow-hidden ${className}`}>
+    <div
+      ref={containerRef}
+      className={`relative overflow-hidden contain-paint-layout ${className}`}
+    >
       <div
         ref={innerRef}
-        className="w-full h-full will-change-transform transition-transform duration-150 ease-out"
-        style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+        className="w-full h-full will-change-transform"
+        style={{
+          transform: 'translate3d(0, 0, 0) scale(1.06)',
+          backfaceVisibility: 'hidden',
+        }}
       >
         {children}
       </div>
@@ -93,7 +143,7 @@ export const ForestMistVeil: React.FC<ForestMistVeilProps> = ({ tone = 'dark' })
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative h-12 sm:h-16 w-full overflow-hidden -my-6 sm:-my-8 z-20"
+      className="pointer-events-none relative h-12 sm:h-16 w-full overflow-hidden -my-6 sm:-my-8 z-20 contain-paint-layout"
     >
       <div
         className={`absolute inset-x-[-10%] inset-y-0 bg-gradient-to-b ${gradient} animate-mist`}

@@ -492,7 +492,7 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
                     className={`h-full ${isFeatured ? 'md:col-span-2' : ''}`}
                   >
                     <article
-                      className={`group h-full rounded-md overflow-hidden transition-all duration-500 bg-[#FAF6EE] text-forest-950 border border-champagne-500/35 hover:border-champagne-500/75 shadow-soft luxury-card-hover ${
+                      className={`group h-full rounded-md overflow-hidden bg-[#FAF6EE] text-forest-950 border border-champagne-500/35 hover:border-champagne-500/75 shadow-soft luxury-card-hover contain-card ${
                         isFeatured
                           ? 'grid grid-cols-1 md:grid-cols-12'
                           : 'flex flex-col'
@@ -516,8 +516,9 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
                             src={visual.image}
                             alt={`${room.roomTypeName} - Phòng ${room.roomNumber} - ${visual.floorTier.tierName}`}
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover transition-transform duration-1000 ease-out group-hover:scale-[1.04]"
+                            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
                           />
 
                           <div className="absolute inset-0 bg-gradient-to-t from-[#06120D]/60 via-transparent to-[#06120D]/25 pointer-events-none" />
@@ -753,7 +754,7 @@ export const GuestRoomsSection: React.FC<GuestRoomsSectionProps> = ({
 
       {/* Floating Desktop Comparison Tray when 1–3 rooms selected */}
       {comparedRoomObjects.length > 0 && (
-        <div className="hidden md:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-30 items-center gap-4 px-5 py-3 rounded-sm bg-[#091A13]/95 backdrop-blur-md border border-champagne-400/50 text-ivory-50 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.75)]">
+        <div className="hidden md:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-30 transform-gpu items-center gap-4 px-5 py-3 rounded-sm bg-[#091A13]/95 border border-champagne-400/50 text-ivory-50 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.75)]">
           <div className="flex items-center gap-2.5">
             <CompareIcon size={15} className="text-champagne-300 shrink-0" />
             <div className="flex items-center gap-2 text-xs">

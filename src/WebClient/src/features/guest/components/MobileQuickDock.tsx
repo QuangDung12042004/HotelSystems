@@ -17,18 +17,29 @@ export const MobileQuickDock: React.FC = () => {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => {
-      setVisible(window.scrollY > 460);
+    let rafId = 0;
+    const sync = () => {
+      rafId = 0;
+      const next = window.scrollY > 460;
+      setVisible((prev) => (prev === next ? prev : next));
     };
-    onScroll();
+    const onScroll = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(sync);
+      }
+    };
+    sync();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   if (!visible) return null;
 
   return (
-    <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#071510]/95 backdrop-blur-md border-t border-champagne-400/30 shadow-[0_-10px_30px_rgba(0,0,0,0.4)] px-3 pt-2 pb-safe">
+    <div className="md:hidden fixed bottom-0 inset-x-0 z-30 transform-gpu bg-[#071510]/95 border-t border-champagne-400/30 shadow-[0_-10px_30px_rgba(0,0,0,0.4)] px-3 pt-2 pb-safe">
       <div className="grid grid-cols-3 gap-2 items-center max-w-md mx-auto">
         <a
           href="#rooms"

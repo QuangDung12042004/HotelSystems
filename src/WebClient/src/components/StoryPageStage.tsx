@@ -59,9 +59,9 @@ export const StoryPage: React.FC<StoryPageProps> = ({
       id={id}
       ref={pageRef}
       style={{ zIndex }}
-      className={`relative scroll-mt-0 overflow-x-clip ${bgClass} ${
-        opened ? 'story-page-opened' : ''
-      } ${className}`}
+      className={`relative scroll-mt-0 overflow-x-clip ${
+        id !== 'top' ? 'cv-section' : ''
+      } ${bgClass} ${opened ? 'story-page-opened' : ''} ${className}`}
     >
       <div className="relative z-10">{children}</div>
     </section>
@@ -134,7 +134,7 @@ export const ChapterPageRail: React.FC = () => {
             className="group flex items-center gap-2.5 py-1"
           >
             <span
-              className={`text-[11px] font-medium tracking-wide transition-all duration-200 ${
+              className={`text-[11px] font-medium tracking-wide transition-opacity duration-200 ${
                 isActive
                   ? 'opacity-95 text-champagne-500'
                   : 'opacity-0 group-hover:opacity-85 text-champagne-500'
@@ -143,10 +143,10 @@ export const ChapterPageRail: React.FC = () => {
               {chapter.label}
             </span>
             <span
-              className={`block rounded-full transition-all duration-300 ${
+              className={`block w-7 h-[2px] origin-right rounded-full transition-transform duration-300 ${
                 isActive
-                  ? 'w-7 h-[2px] bg-champagne-500'
-                  : 'w-2.5 h-[2px] bg-champagne-500/45 group-hover:w-5 group-hover:bg-champagne-500/85'
+                  ? 'scale-x-100 bg-champagne-500'
+                  : 'scale-x-[0.36] bg-champagne-500/45 group-hover:scale-x-75 group-hover:bg-champagne-500/85'
               }`}
             />
           </button>

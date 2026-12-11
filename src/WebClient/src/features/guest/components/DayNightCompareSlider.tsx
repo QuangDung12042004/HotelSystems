@@ -14,51 +14,100 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
   nightAlt,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const clipLayerRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLDivElement | null>(null);
+  const dayCaptionRef = useRef<HTMLDivElement | null>(null);
+  const nightCaptionRef = useRef<HTMLDivElement | null>(null);
+  const dragRectRef = useRef<DOMRect | null>(null);
+  const livePositionRef = useRef<number>(52);
+  const rafRef = useRef<number>(0);
+
   const [position, setPosition] = useState<number>(52);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dayFailed, setDayFailed] = useState<boolean>(false);
   const [nightFailed, setNightFailed] = useState<boolean>(false);
 
-  const updatePositionFromClientX = useCallback((clientX: number) => {
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setPosition(Math.min(100, Math.max(0, pct)));
+  const applyVisualPosition = useCallback((pct: number) => {
+    livePositionRef.current = pct;
+    if (clipLayerRef.current) {
+      clipLayerRef.current.style.clipPath = `inset(0 ${(100 - pct).toFixed(3)}% 0 0)`;
+    }
+    if (handleRef.current) {
+      handleRef.current.style.left = `${pct.toFixed(3)}%`;
+    }
+    if (dayCaptionRef.current) {
+      dayCaptionRef.current.style.opacity = pct > 18 ? '1' : '0.3';
+    }
+    if (nightCaptionRef.current) {
+      nightCaptionRef.current.style.opacity = pct < 82 ? '1' : '0.3';
+    }
   }, []);
+
+  const scheduleDragPosition = useCallback(
+    (clientX: number) => {
+      const rect = dragRectRef.current ?? containerRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const pct = Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100));
+      livePositionRef.current = pct;
+      if (rafRef.current === 0) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = 0;
+          applyVisualPosition(livePositionRef.current);
+        });
+      }
+    },
+    [applyVisualPosition]
+  );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragRectRef.current = containerRef.current?.getBoundingClientRect() ?? null;
     setIsDragging(true);
-    updatePositionFromClientX(e.clientX);
+    scheduleDragPosition(e.clientX);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging) return;
-    updatePositionFromClientX(e.clientX);
+    scheduleDragPosition(e.clientX);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    if (rafRef.current !== 0) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    applyVisualPosition(livePositionRef.current);
+    dragRectRef.current = null;
     setIsDragging(false);
+    setPosition(livePositionRef.current);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 10 : 4;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setPosition((prev) => Math.max(0, prev - step));
+      setPosition((prev) => {
+        const next = Math.max(0, prev - step);
+        applyVisualPosition(next);
+        return next;
+      });
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setPosition((prev) => Math.min(100, prev + step));
+      setPosition((prev) => {
+        const next = Math.min(100, prev + step);
+        applyVisualPosition(next);
+        return next;
+      });
     } else if (e.key === 'Home') {
       e.preventDefault();
+      applyVisualPosition(0);
       setPosition(0);
     } else if (e.key === 'End') {
       e.preventDefault();
+      applyVisualPosition(100);
       setPosition(100);
     }
   };
@@ -83,7 +132,7 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onKeyDown={handleKeyDown}
-          className="relative aspect-[4/3] sm:aspect-[16/10] w-full rounded-sm overflow-hidden select-none touch-none cursor-ew-resize bg-[#06120D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#091A13]"
+          className="relative aspect-[4/3] sm:aspect-[16/10] w-full rounded-sm overflow-hidden select-none touch-none cursor-ew-resize bg-[#06120D] contain-paint-layout focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#091A13]"
         >
           {/* Base Layer: Night Scene (Full Frame — Visible on Right Side) */}
           {!nightFailed ? (
@@ -91,6 +140,8 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
               src={nightImage}
               alt={nightAlt}
               draggable={false}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setNightFailed(true)}
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
@@ -103,8 +154,9 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
 
           {/* Clipped Top Layer: Day Scene (Visible on Left Side: 0% → position%) */}
           <div
+            ref={clipLayerRef}
             className={`absolute inset-0 overflow-hidden pointer-events-none ${
-              isDragging ? '' : 'transition-[clip-path] duration-300 ease-out'
+              isDragging ? 'will-change-[clip-path]' : 'transition-[clip-path] duration-300 ease-out'
             }`}
             style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
           >
@@ -113,6 +165,8 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
                 src={dayImage}
                 alt={dayAlt}
                 draggable={false}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setDayFailed(true)}
                 className="w-full h-full object-cover pointer-events-none"
@@ -133,6 +187,7 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
           {/* Clean Editorial Time Captions */}
           <div className="absolute inset-x-4 sm:inset-x-6 bottom-4 sm:bottom-5 flex items-end justify-between gap-3 sm:gap-4 pointer-events-none">
             <div
+              ref={dayCaptionRef}
               className="transition-opacity duration-200 max-w-[46%]"
               style={{ opacity: position > 18 ? 1 : 0.3 }}
             >
@@ -145,6 +200,7 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
             </div>
 
             <div
+              ref={nightCaptionRef}
               className="text-right transition-opacity duration-200 max-w-[46%]"
               style={{ opacity: position < 82 ? 1 : 0.3 }}
             >
@@ -159,6 +215,7 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
 
           {/* Champagne-Gold Vertical Split Line + Tactile Drag Handle */}
           <div
+            ref={handleRef}
             className={`absolute inset-y-0 z-10 pointer-events-none ${
               isDragging ? '' : 'transition-[left] duration-300 ease-out'
             }`}
@@ -201,7 +258,10 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
         >
           <button
             type="button"
-            onClick={() => setPosition(100)}
+            onClick={() => {
+              applyVisualPosition(100);
+              setPosition(100);
+            }}
             className={`min-h-[42px] sm:min-h-0 px-3 sm:px-4 py-2 sm:py-1.5 rounded-sm text-xs font-semibold tracking-wide whitespace-nowrap transition-colors ${
               activePreset === 'day'
                 ? 'bg-[#091A13] text-champagne-200'
@@ -212,7 +272,10 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setPosition(50)}
+            onClick={() => {
+              applyVisualPosition(50);
+              setPosition(50);
+            }}
             className={`min-h-[42px] sm:min-h-0 px-3 sm:px-4 py-2 sm:py-1.5 rounded-sm text-xs font-semibold tracking-wide whitespace-nowrap transition-colors ${
               activePreset === 'split'
                 ? 'bg-[#091A13] text-champagne-200'
@@ -223,7 +286,10 @@ export const DayNightCompareSlider: React.FC<DayNightCompareSliderProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setPosition(0)}
+            onClick={() => {
+              applyVisualPosition(0);
+              setPosition(0);
+            }}
             className={`min-h-[42px] sm:min-h-0 px-3 sm:px-4 py-2 sm:py-1.5 rounded-sm text-xs font-semibold tracking-wide whitespace-nowrap transition-colors ${
               activePreset === 'night'
                 ? 'bg-[#091A13] text-champagne-200'

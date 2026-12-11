@@ -126,9 +126,11 @@ export const GuestDiningSection: React.FC = () => {
                   <img
                     src="/images/dining-forest-pavilion.jpg"
                     alt="Không gian nhà hàng gỗ ánh nến giữa rừng đêm tại ASA Grand"
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setFailedImages((p) => ({ ...p, pavilion: true }))}
-                    className="w-full h-full object-cover transition-transform duration-1000 ease-out group-hover:scale-[1.03]"
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                   />
                 </ParallaxFrame>
               ) : (
@@ -170,7 +172,7 @@ export const GuestDiningSection: React.FC = () => {
                     key={spot.title}
                     type="button"
                     onClick={() => handleSelectSpotlightCategory(spot.category)}
-                    className={`group text-left rounded-md overflow-hidden border transition-all duration-300 bg-[#0B1D16] flex flex-col lg:flex-row items-stretch focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400 shadow-soft ${
+                    className={`group text-left rounded-md overflow-hidden border transition-colors duration-300 bg-[#0B1D16] flex flex-col lg:flex-row items-stretch contain-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne-400 shadow-soft ${
                       isSelected
                         ? 'border-champagne-300/80'
                         : 'border-champagne-400/30 hover:border-champagne-300/70'
@@ -181,6 +183,8 @@ export const GuestDiningSection: React.FC = () => {
                         <img
                           src={spot.image}
                           alt={spot.alt}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedImages((p) => ({ ...p, [spot.image]: true }))

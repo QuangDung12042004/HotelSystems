@@ -172,7 +172,7 @@ export const SanctuaryRitualTimeline: React.FC = () => {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveIdx(idx)}
-                className={`shrink-0 min-w-[156px] lg:min-w-0 text-left px-4 py-3.5 rounded-sm border transition-all duration-300 ${
+                className={`shrink-0 min-w-[156px] lg:min-w-0 text-left px-4 py-3.5 rounded-sm border transition-colors duration-200 ${
                   active
                     ? 'bg-[#0F291E] border-champagne-300/80 shadow-soft'
                     : 'bg-[#06120D]/80 border-champagne-400/20 hover:border-champagne-400/55'
@@ -217,6 +217,8 @@ export const SanctuaryRitualTimeline: React.FC = () => {
               <img
                 src={current.image}
                 alt={current.imageAlt}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />

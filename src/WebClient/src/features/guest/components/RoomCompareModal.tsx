@@ -125,6 +125,8 @@ export const RoomCompareModal: React.FC<RoomCompareModalProps> = ({ rooms }) => 
                             <img
                               src={visual.image}
                               alt={`${room.roomTypeName} phòng ${room.roomNumber}`}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                             />

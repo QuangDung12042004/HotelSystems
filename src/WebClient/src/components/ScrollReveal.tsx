@@ -77,21 +77,31 @@ export const ScrollReveal: React.FC<ScrollRevealProps> = ({
   );
 };
 
-/* Cập nhật thanh tiến độ cuộn trực tiếp bằng transform scaleX qua rAF — 0 lần setState khi cuộn */
+/* Cập nhật thanh tiến độ cuộn trực tiếp bằng GPU transform scale3d qua rAF — 0 reflow & 0 setState khi cuộn */
 export const ScrollProgressRibbon: React.FC = () => {
   const barRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let rafId = 0;
+    let cachedDocHeight = Math.max(
+      0,
+      document.documentElement.scrollHeight - document.documentElement.clientHeight
+    );
+
+    const measureDocHeight = () => {
+      cachedDocHeight = Math.max(
+        0,
+        document.documentElement.scrollHeight - document.documentElement.clientHeight
+      );
+    };
 
     const updateProgress = () => {
       rafId = 0;
       const bar = barRef.current;
       if (!bar) return;
-      const docHeight =
-        document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      const ratio = docHeight <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / docHeight));
-      bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      const ratio =
+        cachedDocHeight <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / cachedDocHeight));
+      bar.style.transform = `scale3d(${ratio.toFixed(4)}, 1, 1)`;
     };
 
     const handleScroll = () => {
@@ -100,16 +110,31 @@ export const ScrollProgressRibbon: React.FC = () => {
       }
     };
 
+    const handleResize = () => {
+      measureDocHeight();
+      handleScroll();
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        measureDocHeight();
+        handleScroll();
+      });
+      resizeObserver.observe(document.documentElement);
+    }
+
     updateProgress();
     window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('resize', handleResize);
     };
   }, []);
 
@@ -120,7 +145,7 @@ export const ScrollProgressRibbon: React.FC = () => {
     >
       <div
         ref={barRef}
-        style={{ transform: 'scaleX(0)' }}
+        style={{ transform: 'scale3d(0, 1, 1)' }}
         className="h-full w-full origin-left bg-gradient-to-r from-champagne-300 via-champagne-500 to-champagne-200 will-change-transform"
       />
     </div>

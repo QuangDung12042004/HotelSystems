@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQueryState, parseAsInteger, parseAsString } from 'nuqs';
 import { toDateInputValue } from '../../../utils/format';
 import {
@@ -22,6 +22,9 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
   isLive,
   roomTypeCodes,
 }) => {
+  const heroRef = useRef<HTMLElement | null>(null);
+  const [isHeroVisible, setIsHeroVisible] = useState(true);
+
   const today = new Date();
   const tomorrow = new Date(today);
   tomorrow.setDate(today.getDate() + 1);
@@ -37,6 +40,21 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
   const [guests, setGuests] = useQueryState('guests', parseAsInteger.withDefault(2));
   const [roomType, setRoomType] = useQueryState('type', parseAsString.withDefault(''));
 
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = Boolean(entries[0]?.isIntersecting);
+        setIsHeroVisible((prev) => (prev === visible ? prev : visible));
+      },
+      { threshold: 0, rootMargin: '120px 0px 120px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const target = document.getElementById('rooms');
@@ -47,7 +65,10 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
     <>
       <section
         id="top"
-        className="relative min-h-[100svh] flex flex-col justify-between pt-20 pb-8 sm:pt-24 sm:pb-12 lg:pt-28 lg:pb-16 bg-[#06120D] overflow-hidden"
+        ref={heroRef}
+        className={`relative min-h-[100svh] flex flex-col justify-between pt-20 pb-8 sm:pt-24 sm:pb-12 lg:pt-28 lg:pb-16 bg-[#06120D] overflow-hidden contain-paint-layout ${
+          isHeroVisible ? '' : 'hero-paused'
+        }`}
       >
         {/* Full-bleed Primeval Forest Palace Time-Lapse (Day → Dusk → Night → Dawn) */}
         <div className="absolute inset-0 overflow-hidden bg-[#06120D]">
@@ -58,6 +79,8 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
               alt="ASA Grand Forest Sanctuary giữa thung lũng rừng nguyên sinh Sơn Trà ban ngày"
               referrerPolicy="no-referrer"
               loading="eager"
+              decoding="async"
+              fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
             {/* Twilight / Golden Dusk Frame */}
@@ -67,6 +90,7 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
               aria-hidden="true"
               referrerPolicy="no-referrer"
               loading="eager"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none hero-timelapse-dusk"
             />
             {/* Starry Midnight Frame */}
@@ -76,6 +100,7 @@ export const GuestHero: React.FC<GuestHeroProps> = ({
               aria-hidden="true"
               referrerPolicy="no-referrer"
               loading="eager"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none hero-timelapse-night"
             />
           </div>

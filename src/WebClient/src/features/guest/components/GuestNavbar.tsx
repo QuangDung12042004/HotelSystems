@@ -29,10 +29,23 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
   const staffUser = useAppSelector((state) => state.auth.user);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
-    onScroll();
+    let rafId = 0;
+    const sync = () => {
+      rafId = 0;
+      const next = window.scrollY > 40;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    const onScroll = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(sync);
+      }
+    };
+    sync();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -59,9 +72,9 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-40 pt-safe transition-all duration-500 ${
+      className={`fixed top-0 inset-x-0 z-40 pt-safe transform-gpu transition-colors duration-300 ${
         scrolled || mobileOpen
-          ? 'bg-[#071510]/95 backdrop-blur-md border-b border-champagne-400/25 text-ivory-50 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]'
+          ? 'bg-[#071510]/95 border-b border-champagne-400/25 text-ivory-50 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.65)]'
           : 'bg-gradient-to-b from-[#06120D]/85 via-[#06120D]/40 to-transparent text-ivory-50'
       }`}
     >
@@ -91,7 +104,7 @@ export const GuestNavbar: React.FC<GuestNavbarProps> = ({ onOpenStaffPortal }) =
             <a
               key={link.href}
               href={link.href}
-              className="relative py-1.5 text-[13px] font-medium tracking-wide text-ivory-100/85 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-px after:w-0 hover:after:w-full after:bg-champagne-300 after:transition-all after:duration-300"
+              className="relative py-1.5 text-[13px] font-medium tracking-wide text-ivory-100/85 hover:text-champagne-300 whitespace-nowrap shrink-0 transition-colors after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-px after:w-full after:origin-left after:scale-x-0 hover:after:scale-x-100 after:bg-champagne-300 after:transition-transform after:duration-300"
             >
               {link.label}
             </a>
