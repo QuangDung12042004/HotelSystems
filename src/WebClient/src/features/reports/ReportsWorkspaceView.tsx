@@ -231,7 +231,64 @@ export const ReportsWorkspaceView: React.FC = () => {
               </div>
               <div className="text-[11px] text-slate-500 tabular-nums">
                 {report.checkedInCount} đang ở · {report.checkedOutCount} đã trả ·{' '}
-                {report.cancelledCount} hủy
+                {report.cancelledCount} hủy · {report.noShowCount ?? 0} No-show
+              </div>
+            </div>
+          </div>
+
+          {/* Cashflow Reconciliation Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-2xl bg-white border border-ivory-200 px-5 py-4 shadow-soft flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Thực thu dòng tiền
+                </div>
+                <div className="font-mono text-lg font-extrabold text-emerald-700 tabular-nums mt-1">
+                  {formatVnd(report.actualCollectedRevenue ?? report.grandTotalRevenue)}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Tổng tiền đã thu thực tế qua các giao dịch thanh toán
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`rounded-2xl border px-5 py-4 shadow-soft flex items-center justify-between gap-3 ${
+                (report.outstandingReceivable ?? 0) > 0
+                  ? 'bg-rose-50/70 border-rose-200'
+                  : 'bg-white border-ivory-200'
+              }`}
+            >
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Công nợ chưa thu (Đã Check-out)
+                </div>
+                <div
+                  className={`font-mono text-lg font-extrabold tabular-nums mt-1 ${
+                    (report.outstandingReceivable ?? 0) > 0 ? 'text-rose-700' : 'text-obsidian-900'
+                  }`}
+                >
+                  {formatVnd(report.outstandingReceivable ?? 0)}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {(report.outstandingReceivable ?? 0) > 0
+                    ? 'Cần đối soát và thu hồi công nợ còn thiếu'
+                    : 'Tất cả hóa đơn đã Check-out đều đã thu đủ'}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-ivory-200 px-5 py-4 shadow-soft flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Cọc giữ lại (Hủy / No-show)
+                </div>
+                <div className="font-mono text-lg font-extrabold text-amber-700 tabular-nums mt-1">
+                  {formatVnd(report.retainedCancellationRevenue ?? 0)}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Tiền cọc giữ lại từ {report.cancelledCount + (report.noShowCount ?? 0)} đơn hủy &amp; No-show
+                </div>
               </div>
             </div>
           </div>

@@ -12,6 +12,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 using FoodPosEvent = FoodOrder.API.Messaging.PosOrderChargedEvent;
 using HotelPosEvent = Hotel.Infrastructure.Messaging.PosOrderChargedEvent;
+using FoodPosCancelEvent = FoodOrder.API.Messaging.PosOrderCancelledEvent;
+using HotelPosCancelEvent = Hotel.Infrastructure.Messaging.PosOrderCancelledEvent;
 
 namespace AsaPms.BackendTests.Suites;
 
@@ -145,6 +147,7 @@ public static class FoodOrderAndContractTests
             {
                 Assert.Equal(400, doc.RootElement.GetProperty("status").GetInt32());
                 Assert.Equal("Thiếu món ăn", doc.RootElement.GetProperty("message").GetString());
+                Assert.True(doc.RootElement.TryGetProperty("traceId", out _), "PosExceptionMiddleware payload must include traceId");
             }
 
             var (s409, b409) = await InvokeMiddlewareAsync(new InvalidOperationException("Đơn đã hoàn tất"));
@@ -192,6 +195,40 @@ public static class FoodOrderAndContractTests
             Assert.Equal(evt.BookingId, consumed.BookingId);
             Assert.Equal(evt.RoomNumber, consumed.RoomNumber);
             Assert.Equal(evt.TotalAmount, consumed.TotalAmount);
+        });
+
+        t.Test("Cross-Service Contract: FoodOrder PosOrderCancelledEvent deserializes cleanly into Hotel PosOrderCancelledEvent & refund-authorized Cancel works", () =>
+        {
+            var bookingId = Guid.NewGuid();
+            var orderId = Guid.NewGuid();
+            var cancelEvt = new FoodPosCancelEvent(
+                EventId: Guid.NewGuid(),
+                OrderId: orderId,
+                OrderCode: "POS-20261215-REF001",
+                BookingId: bookingId,
+                RoomNumber: "201",
+                RefundAmount: 330000m,
+                Reason: "Khách hủy món trước khi chế biến",
+                OccurredAtUtc: DateTime.UtcNow);
+
+            string json = JsonSerializer.Serialize(cancelEvt);
+            var consumed = JsonSerializer.Deserialize<HotelPosCancelEvent>(
+                json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            Assert.NotNull(consumed);
+            Assert.Equal(cancelEvt.EventId, consumed!.EventId);
+            Assert.Equal(cancelEvt.OrderId, consumed.OrderId);
+            Assert.Equal(cancelEvt.OrderCode, consumed.OrderCode);
+            Assert.Equal(cancelEvt.BookingId, consumed.BookingId);
+            Assert.Equal(cancelEvt.RefundAmount, consumed.RefundAmount);
+            Assert.Equal(cancelEvt.Reason, consumed.Reason);
+
+            var items = new List<PosOrderItem> { new(Guid.NewGuid(), "Cocktail", 165000m, 2) };
+            var syncedOrder = new PosOrder(PosPaymentMethod.ChargeToRoom, bookingId, "201", "cashier", items);
+            syncedOrder.MarkAsPublished();
+            syncedOrder.Cancel("Đã đồng bộ hoàn tiền sang hóa đơn phòng", allowPublishedRoomRefund: true);
+            Assert.Equal(PosOrderStatus.Cancelled, syncedOrder.Status);
         });
 
         t.Test("Cross-Service Security: JWT from Hotel.API passes FoodOrder.API TokenValidationParameters", () =>
@@ -271,6 +308,30 @@ public static class FoodOrderAndContractTests
 
             string guestsControllerPath = Path.Combine(srcRoot!, "Services", "HotelService", "Hotel.API", "Controllers", "GuestsController.cs");
             Assert.True(File.Exists(guestsControllerPath), "GuestsController.cs must exist.");
+        });
+
+        t.Test("Gateway & Resilience Contract: Phase 2 rate-limit routes, correlation ID & exception middleware contracts", () =>
+        {
+            string? srcRoot = FindSrcRoot();
+            Assert.True(srcRoot is not null, "Could not locate ASA src root directory.");
+
+            string gatewayConfigPath = Path.Combine(srcRoot!, "ApiGateway", "appsettings.json");
+            using var doc = JsonDocument.Parse(File.ReadAllText(gatewayConfigPath));
+            var routes = doc.RootElement.GetProperty("ReverseProxy").GetProperty("Routes");
+
+            Assert.True(routes.TryGetProperty("bookings-public-lookup-route", out var lookupRoute));
+            Assert.Equal("public-lookup", lookupRoute.GetProperty("RateLimiterPolicy").GetString());
+
+            Assert.True(routes.TryGetProperty("guests-public-change-password-route", out var changePwdRoute));
+            Assert.Equal("strict-auth", changePwdRoute.GetProperty("RateLimiterPolicy").GetString());
+
+            Assert.True(routes.TryGetProperty("webhooks-vietqr-route", out var webhookRoute));
+            Assert.Equal("webhook-ingest", webhookRoute.GetProperty("RateLimiterPolicy").GetString());
+
+            string asaMwPath = Path.Combine(srcRoot!, "Services", "HotelService", "Hotel.API", "Middlewares", "AsaExceptionMiddleware.cs");
+            string asaMwSource = File.ReadAllText(asaMwPath);
+            Assert.True(asaMwSource.Contains("case KeyNotFoundException", StringComparison.Ordinal));
+            Assert.True(asaMwSource.Contains("traceId = context.TraceIdentifier", StringComparison.Ordinal));
         });
 
         return Task.CompletedTask;

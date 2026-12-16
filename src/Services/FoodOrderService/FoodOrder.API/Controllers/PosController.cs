@@ -88,7 +88,7 @@ public class PosController : ControllerBase
     [HttpPut("orders/{id:guid}/cancel")]
     public async Task<IActionResult> CancelOrder(
         Guid id, [FromBody] CancelPosOrderRequest? request, CancellationToken ct) =>
-        Ok(await _orderService.CancelOrderAsync(id, request?.Reason, ct));
+        Ok(await _orderService.CancelOrderAsync(id, request?.Reason, ct, ResolveAuthHeader()));
 
     [HttpPost("orders/{id:guid}/retry-sync")]
     public async Task<IActionResult> RetrySyncOrder(Guid id, CancellationToken ct)

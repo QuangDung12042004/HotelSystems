@@ -87,6 +87,25 @@ public class CancelPublicBookingCommandHandler
                 "Đơn đặt phòng đã có khoản thanh toán hoặc giao dịch đặt cọc đang chờ xác minh, không thể tự hủy trực tuyến. Vui lòng liên hệ lễ tân để được hỗ trợ hoàn cọc.");
         }
 
+        // Hoàn trả lượt sử dụng mã giảm giá (nếu đơn có áp dụng voucher)
+        var promoItem = booking.FolioItems.FirstOrDefault(f =>
+            !f.IsDeleted &&
+            !string.IsNullOrWhiteSpace(f.ReferenceCode) &&
+            f.ReferenceCode.StartsWith("PROMO-", StringComparison.OrdinalIgnoreCase));
+        if (promoItem is not null)
+        {
+            string promoCodeText = promoItem.ReferenceCode!["PROMO-".Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(promoCodeText))
+            {
+                var promo = await _unitOfWork.PromoCodes.GetByCodeAsync(promoCodeText, cancellationToken);
+                if (promo is not null)
+                {
+                    promo.ReleaseRedemption();
+                    _unitOfWork.PromoCodes.Update(promo);
+                }
+            }
+        }
+
         booking.CancelBooking(_clock.UtcNow);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

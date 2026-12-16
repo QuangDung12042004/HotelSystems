@@ -1,4 +1,4 @@
-﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Interfaces;
 using Hotel.Infrastructure.Authentication;
 using Hotel.Infrastructure.BackgroundJobs;
@@ -23,8 +23,9 @@ public static class DependencyInjection
     {
         string? connectionString = configuration.GetConnectionString("HotelDbConnection");
 
+        // Chỉ đặt CommandTimeout(30); KHÔNG bật EnableRetryOnFailure vì UnitOfWork sử dụng BeginTransactionAsync thủ công
         services.AddDbContext<HotelDbContext>(options =>
-            options.UseSqlServer(connectionString));
+            options.UseSqlServer(connectionString, sqlOptions => sqlOptions.CommandTimeout(30)));
 
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IRoomTypeRepository, RoomTypeRepository>();
@@ -56,6 +57,7 @@ public static class DependencyInjection
 
         services.AddHostedService<PosRoomChargeConsumer>();
         services.AddHostedService<NoShowCancellationWorker>();
+        services.AddHostedService<RefreshTokenCleanupWorker>();
 
         return services;
     }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net;
 using System.Net.Mail;
 using System.Threading.Channels;
@@ -68,13 +69,19 @@ public sealed class BackgroundEmailService : BackgroundService, IEmailService, I
         }
     }
 
+    private static readonly TimeSpan[] RetryDelays =
+    [
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(6)
+    ];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var message in _queue.Reader.ReadAllAsync(stoppingToken))
         {
             try
             {
-                await SendAsync(message, stoppingToken);
+                await SendWithRetryAsync(message, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -88,11 +95,38 @@ public sealed class BackgroundEmailService : BackgroundService, IEmailService, I
                     message.Subject,
                     "Failed",
                     ex.Message));
-                _logger.LogError(ex, "Gửi email thất bại tới {ToEmail} với tiêu đề '{Subject}'.",
+                _logger.LogError(ex, "Gửi email thất bại sau khi đã thử lại tới {ToEmail} với tiêu đề '{Subject}'.",
                     message.ToEmail, message.Subject);
             }
         }
     }
+
+    private async Task SendWithRetryAsync(EmailMessage message, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await SendAsync(message, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (IsTransientSmtpError(ex) && attempt < RetryDelays.Length && !cancellationToken.IsCancellationRequested)
+            {
+                TimeSpan delay = RetryDelays[attempt];
+                _logger.LogWarning(
+                    ex,
+                    "Lỗi SMTP tạm thời khi gửi email tới {ToEmail} (lần {Attempt}/{MaxAttempts}). Thử lại sau {DelaySeconds}s.",
+                    message.ToEmail,
+                    attempt + 1,
+                    RetryDelays.Length + 1,
+                    delay.TotalSeconds);
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsTransientSmtpError(Exception ex) =>
+        ex is SmtpException or IOException or TimeoutException;
 
     private async Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {

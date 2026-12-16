@@ -69,7 +69,31 @@ internal class RegisterGuestAccountCommandHandler
                 throw new DomainException("Số điện thoại này đã có tài khoản thành viên. Vui lòng đăng nhập.");
             }
 
-            existingGuest.SyncContactFromBooking(request.FullName, request.Email);
+            if (existingGuest.IsVip)
+            {
+                throw new DomainException(
+                    "Hồ sơ khách hàng VIP này cần được Lễ tân xác minh trước khi kích hoạt tài khoản thành viên trực tuyến.");
+            }
+
+            string? normalizedEmail = string.IsNullOrWhiteSpace(request.Email)
+                ? null
+                : request.Email.Trim().ToLowerInvariant();
+
+            if (!string.IsNullOrWhiteSpace(existingGuest.Email))
+            {
+                if (!string.Equals(existingGuest.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new DomainException(
+                        "Số điện thoại này đã có hồ sơ lưu trú với email đã đăng ký trước đó. Vui lòng nhập đúng email đã đăng ký hoặc liên hệ Lễ tân để kích hoạt tài khoản.");
+                }
+            }
+            else if (!string.Equals(existingGuest.FullName.Trim(), request.FullName.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DomainException(
+                    "Thông tin họ tên chưa khớp với hồ sơ đặt phòng của số điện thoại này. Vui lòng nhập đúng họ tên đã đặt phòng hoặc liên hệ Lễ tân.");
+            }
+
+            existingGuest.SyncContactFromBooking(existingGuest.FullName, normalizedEmail);
             existingGuest.SetPassword(passwordHash);
             _unitOfWork.Guests.Update(existingGuest);
             await _unitOfWork.SaveChangesAsync(cancellationToken);

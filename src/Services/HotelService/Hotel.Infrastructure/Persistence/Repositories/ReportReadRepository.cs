@@ -1,4 +1,4 @@
-﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Application.DTOs;
 using Hotel.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +49,8 @@ public class ReportReadRepository : IReportReadRepository
                 b.CheckOutDate,
                 SettledUtc = b.CheckedOutAtUtc ?? b.UpdateAt ?? b.CreatedAt,
                 b.PosCharges,
-                b.TotalAmount
+                b.TotalAmount,
+                b.PaidAmount
             })
             .ToListAsync(ct);
 
@@ -60,9 +61,31 @@ public class ReportReadRepository : IReportReadRepository
             .Select(b => new { b.Status, b.TotalAmount })
             .ToListAsync(ct);
 
+        // 3. Dòng tiền thực thu trong kỳ (Verified non-refund payments trừ Verified refunds)
+        var verifiedPaymentsInPeriod = await _context.Payments
+            .AsNoTracking()
+            .Where(p => p.Status == PaymentStatus.Verified
+                && p.PaidAtUtc >= fromUtc
+                && p.PaidAtUtc < toUtcExclusive)
+            .Select(p => new { p.Type, p.Amount })
+            .ToListAsync(ct);
+
+        decimal actualCollectedRevenue = verifiedPaymentsInPeriod.Sum(p =>
+            p.Type == PaymentType.Refund ? -p.Amount : p.Amount);
+
+        // 4. Khoản cọc giữ lại từ các đơn Cancelled / NoShow trong kỳ
+        decimal retainedCancellationRevenue = await _context.Bookings
+            .AsNoTracking()
+            .Where(b => (b.Status == BookingStatus.Cancelled || b.Status == BookingStatus.NoShow)
+                && b.PaidAmount > 0m
+                && (b.CancelledAtUtc ?? b.UpdateAt ?? b.CreatedAt) >= fromUtc
+                && (b.CancelledAtUtc ?? b.UpdateAt ?? b.CreatedAt) < toUtcExclusive)
+            .SumAsync(b => b.PaidAmount, ct);
+
         decimal totalPos = settledBookings.Sum(b => b.PosCharges);
         decimal grandTotal = settledBookings.Sum(b => b.TotalAmount);
         decimal totalRoom = grandTotal - totalPos;
+        decimal outstandingReceivable = settledBookings.Sum(b => Math.Max(0m, b.TotalAmount - b.PaidAmount));
 
         decimal pendingRevenue = periodBookings
             .Where(b => b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
@@ -117,6 +140,9 @@ public class ReportReadRepository : IReportReadRepository
             pendingRevenue,
             daily,
             invoices,
-            periodBookings.Count(b => b.Status == BookingStatus.NoShow));
+            periodBookings.Count(b => b.Status == BookingStatus.NoShow),
+            actualCollectedRevenue,
+            outstandingReceivable,
+            retainedCancellationRevenue);
     }
 }

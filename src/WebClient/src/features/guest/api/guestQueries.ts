@@ -312,6 +312,40 @@ export const useMyGuestAccountBookingsQuery = (guestToken?: string | null) => {
   });
 };
 
+export const useChangeGuestPasswordMutation = (guestToken?: string | null) => {
+  const dispatch = useAppDispatch();
+
+  return useMutation({
+    mutationFn: async (payload: { currentPassword: string; newPassword: string }): Promise<void> => {
+      if (!guestToken) {
+        throw new Error('Vui lòng đăng nhập tài khoản thành viên trước khi đổi mật khẩu.');
+      }
+
+      await axiosClient.put(
+        '/guests/public/me/change-password',
+        {
+          currentPassword: payload.currentPassword,
+          newPassword: payload.newPassword,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${guestToken}`,
+          },
+        }
+      );
+    },
+    onSuccess: () => {
+      dispatch(
+        pushToast({
+          variant: 'success',
+          title: 'Đổi mật khẩu thành công',
+          description: 'Mật khẩu tài khoản thành viên ASA Grand của bạn đã được cập nhật.',
+        })
+      );
+    },
+  });
+};
+
 export interface StayPriceQuoteDto {
   roomId: string;
   roomNumber: string;

@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
+using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 
@@ -40,14 +42,16 @@ builder.Services.AddCors(options =>
                   uri.Host.Equals("127.0.0.1", StringComparison.Ordinal))))
                   .AllowAnyHeader()
                   .AllowAnyMethod()
-                  .AllowCredentials();
+                  .AllowCredentials()
+                  .WithExposedHeaders("X-Correlation-Id");
         }
         else
         {
             policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
-                  .AllowCredentials();
+                  .AllowCredentials()
+                  .WithExposedHeaders("X-Correlation-Id");
         }
     });
 });
@@ -67,6 +71,7 @@ builder.Services.AddRateLimiter(options =>
         {
             status = 429,
             message = "Bạn đang gửi yêu cầu quá nhanh. Vui lòng đợi 1 phút rồi thử lại.",
+            traceId = context.HttpContext.TraceIdentifier,
             timestamp = DateTime.UtcNow
         };
 
@@ -79,7 +84,7 @@ builder.Services.AddRateLimiter(options =>
     // Phân vùng theo IP + Path để đăng nhập (/api/auth/login) không ăn mất quota của đặt phòng/cọc công khai
     options.AddPolicy("strict-auth", httpContext =>
     {
-        string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        string ip = ResolveClientIp(httpContext);
         string path = httpContext.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? string.Empty;
         return RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: $"{ip}:{path}",
@@ -92,10 +97,38 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    // Chính sách tra cứu công khai (/api/bookings/public/lookup): chống dò mã booking + SĐT
+    options.AddPolicy("public-lookup", httpContext =>
+    {
+        string ip = ResolveClientIp(httpContext);
+        string path = httpContext.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? string.Empty;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{ip}:{path}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+
+    // Chính sách cho cổng Webhook ngân hàng (/api/webhooks/vietqr): chịu tải cao hơn standard-api nhưng vẫn chặn flood
+    options.AddPolicy("webhook-ingest", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ResolveClientIp(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 5
+            }));
+
     // Chính sách tiêu chuẩn cho API Nghiệp vụ (Rooms, Bookings, POS): tối đa 60 request / phút / IP
     options.AddPolicy("standard-api", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: ResolveClientIp(httpContext),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 60,
@@ -107,13 +140,63 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+// Chỉ tin cậy X-Forwarded-* đi qua proxy nội bộ (Nginx / Docker bridge / Loopback) để chống giả mạo IP
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 2
 };
 forwardedHeadersOptions.KnownNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.IPv6Loopback, 128));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("fc00::"), 7));
 app.UseForwardedHeaders(forwardedHeadersOptions);
+
+// Gắn và lan truyền X-Correlation-Id xuyên suốt Gateway -> Hotel.API / FoodOrder.API
+app.Use(async (context, next) =>
+{
+    string correlationId = ResolveCorrelationId(context.Request.Headers["X-Correlation-Id"].FirstOrDefault());
+    context.TraceIdentifier = correlationId;
+    context.Request.Headers["X-Correlation-Id"] = correlationId;
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["X-Correlation-Id"] = correlationId;
+        return Task.CompletedTask;
+    });
+
+    var sw = Stopwatch.StartNew();
+    await next();
+    sw.Stop();
+
+    if (!context.Request.Path.StartsWithSegments("/health"))
+    {
+        int statusCode = context.Response.StatusCode;
+        if (statusCode >= 500 || sw.ElapsedMilliseconds >= 1500)
+        {
+            app.Logger.LogWarning(
+                "Gateway HTTP {Method} {Path} -> {StatusCode} trong {ElapsedMs}ms (CorrelationId: {CorrelationId})",
+                context.Request.Method,
+                context.Request.Path.Value,
+                statusCode,
+                sw.ElapsedMilliseconds,
+                correlationId);
+        }
+        else
+        {
+            app.Logger.LogInformation(
+                "Gateway HTTP {Method} {Path} -> {StatusCode} trong {ElapsedMs}ms (CorrelationId: {CorrelationId})",
+                context.Request.Method,
+                context.Request.Path.Value,
+                statusCode,
+                sw.ElapsedMilliseconds,
+                correlationId);
+        }
+    }
+});
 
 // QUAN TRỌNG: UseCors bắt buộc đặt TRƯỚC UseRateLimiter để mã lỗi 429 vẫn đọc được trên React
 app.UseCors("GatewayCors");
@@ -133,4 +216,30 @@ if (string.IsNullOrWhiteSpace(configuredUrls))
 else
 {
     app.Run();
+}
+
+static string ResolveClientIp(HttpContext httpContext)
+{
+    // Nếu chạy sau Cloudflare Tunnel -> Nginx -> Gateway, ưu tiên CF-Connecting-IP đã được Cloudflare gán
+    string? cfIp = httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()?.Trim();
+    if (!string.IsNullOrWhiteSpace(cfIp) && IPAddress.TryParse(cfIp, out var parsedCfIp))
+    {
+        return parsedCfIp.ToString();
+    }
+
+    return httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
+
+static string ResolveCorrelationId(string? incomingHeader)
+{
+    if (!string.IsNullOrWhiteSpace(incomingHeader))
+    {
+        string trimmed = incomingHeader.Trim();
+        if (trimmed.Length <= 64 && trimmed.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.'))
+        {
+            return trimmed;
+        }
+    }
+
+    return Guid.NewGuid().ToString("N")[..16];
 }

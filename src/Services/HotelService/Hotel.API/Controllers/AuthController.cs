@@ -1,4 +1,4 @@
-﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Application.Features.Auth.Commands;
 using Hotel.Application.Features.System.Commands;
 using Hotel.Application.Features.System.Queries;
@@ -67,7 +67,7 @@ namespace Hotel.API.Controllers
 
         public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
-        [Authorize]
+        [Authorize(Roles = "Admin,Manager,Receptionist,Cashier")]
         [HttpPut("change-password")]
         public async Task<IActionResult> ChangePassword(
             [FromBody] ChangePasswordRequest request,
@@ -84,7 +84,7 @@ namespace Hotel.API.Controllers
             return NoContent();
         }
 
-        [Authorize]
+        [Authorize(Roles = "Admin,Manager,Receptionist,Cashier")]
         [HttpPost("logout-all")]
         public async Task<IActionResult> LogoutAllDevices(CancellationToken cancellationToken)
         {

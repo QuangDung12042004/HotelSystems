@@ -1,5 +1,6 @@
 using FluentValidation;
 using Hotel.Application.Common.Interfaces;
+using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
 using Hotel.Domain.Exceptions;
 using Hotel.Domain.Interfaces;
@@ -34,11 +35,16 @@ internal sealed class ChangeRoomCommandHandler : IRequestHandler<ChangeRoomComma
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
+    private readonly IPricingService? _pricingService;
 
-    public ChangeRoomCommandHandler(IUnitOfWork unitOfWork, IClock clock)
+    public ChangeRoomCommandHandler(
+        IUnitOfWork unitOfWork,
+        IClock clock,
+        IPricingService? pricingService = null)
     {
         _unitOfWork = unitOfWork;
         _clock = clock;
+        _pricingService = pricingService;
     }
 
     public async Task Handle(ChangeRoomCommand request, CancellationToken cancellationToken)
@@ -114,6 +120,12 @@ internal sealed class ChangeRoomCommandHandler : IRequestHandler<ChangeRoomComma
                 newRoom.CheckIn();
             }
 
+            decimal oldPrice = booking.PricePerNight;
+            bool hadWeekendSurcharge = booking.FolioItems.Any(f =>
+                !f.IsDeleted &&
+                string.Equals(f.ReferenceCode, "WEEKEND", StringComparison.OrdinalIgnoreCase));
+            string staff = string.IsNullOrWhiteSpace(request.PerformedBy) ? "System" : request.PerformedBy.Trim();
+
             booking.ChangeRoom(
                 newRoom.Id,
                 oldRoom.RoomNumber,
@@ -121,8 +133,35 @@ internal sealed class ChangeRoomCommandHandler : IRequestHandler<ChangeRoomComma
                 newRoom.BasePricePerNight,
                 overlapStart,
                 request.ApplyPriceDifference,
-                request.PerformedBy ?? "System",
+                staff,
                 request.Reason);
+
+            // Điều chỉnh chênh lệch phụ thu cuối tuần trên các đêm T6/T7 còn lại khi đổi hạng phòng có tính chênh lệch giá
+            if (_pricingService is not null &&
+                hadWeekendSurcharge &&
+                request.ApplyPriceDifference &&
+                overlapStart.Date < booking.CheckOutDate.Date &&
+                newRoom.BasePricePerNight != oldPrice)
+            {
+                var oldWeekend = _pricingService.CalculateStayPricing(oldPrice, overlapStart, booking.CheckOutDate);
+                var newWeekend = _pricingService.CalculateStayPricing(newRoom.BasePricePerNight, overlapStart, booking.CheckOutDate);
+                decimal weekendDiff = newWeekend.WeekendSurchargeAmount - oldWeekend.WeekendSurchargeAmount;
+                if (weekendDiff < 0m)
+                {
+                    weekendDiff = -Math.Min(Math.Abs(weekendDiff), booking.TotalAmount);
+                }
+
+                if (weekendDiff != 0m)
+                {
+                    booking.AddFolioItem(new FolioItem(
+                        booking.Id,
+                        FolioItemType.Adjustment,
+                        $"Điều chỉnh phụ thu cuối tuần đổi phòng P.{oldRoom.RoomNumber} → P.{newRoom.RoomNumber} ({newWeekend.WeekendNights} đêm T6/T7)",
+                        weekendDiff,
+                        referenceCode: "WEEKEND-ADJ",
+                        createdBy: staff));
+                }
+            }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);

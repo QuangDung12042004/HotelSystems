@@ -111,3 +111,107 @@ test('Phase 4 Docker, Nginx, env template, and deployment docs are properly conf
   const gwCfg = JSON.parse(fs.readFileSync(path.join(srcRoot, 'ApiGateway', 'appsettings.json'), 'utf8'));
   assert.ok(Array.isArray(gwCfg.Cors?.AllowedOrigins), 'ApiGateway appsettings.json missing Cors.AllowedOrigins array');
 });
+
+test('Phase 1 Production Hardening: Docker ports, Nginx security headers, Gateway IP, secret fail-fast & Webhook ID guard', () => {
+  const composeText = fs.readFileSync(path.join(srcRoot, 'docker-compose.prod.yml'), 'utf8');
+  assert.ok(composeText.includes('127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672'), 'RabbitMQ mgmt port must bind to 127.0.0.1');
+  assert.ok(composeText.includes('127.0.0.1:${GATEWAY_PORT:-5000}:8080'), 'Gateway port must bind to 127.0.0.1');
+  assert.ok(composeText.includes('WebhookSettings__VietQrSecret'), 'hotel-api must receive WebhookSettings__VietQrSecret');
+  assert.ok(composeText.includes('EmailSettings__SmtpHost'), 'hotel-api must receive EmailSettings__SmtpHost');
+  assert.ok(composeText.includes('JWT_EXPIRATION_MINUTES:-15'), 'Production JWT expiration default must be 15 minutes');
+
+  const nginxConf = fs.readFileSync(path.join(clientRoot, 'nginx.conf'), 'utf8');
+  assert.ok(nginxConf.includes('server_tokens off;'), 'Nginx must hide version tokens');
+  assert.ok(nginxConf.includes('Strict-Transport-Security'), 'Nginx must set HSTS header');
+  assert.ok(nginxConf.includes('X-Content-Type-Options "nosniff"'), 'Nginx must set X-Content-Type-Options');
+  assert.ok(nginxConf.includes('X-Frame-Options "SAMEORIGIN"'), 'Nginx must set X-Frame-Options');
+  assert.ok(nginxConf.includes('CF-Connecting-IP'), 'Nginx must forward CF-Connecting-IP');
+
+  const gwProgram = fs.readFileSync(path.join(srcRoot, 'ApiGateway', 'Program.cs'), 'utf8');
+  assert.ok(gwProgram.includes('ResolveClientIp'), 'ApiGateway must resolve validated client IP');
+  assert.ok(gwProgram.includes('172.16.0.0'), 'ApiGateway must restrict KnownNetworks to private proxy subnets');
+
+  const hotelProgram = fs.readFileSync(path.join(srcRoot, 'Services', 'HotelService', 'Hotel.API', 'Program.cs'), 'utf8');
+  assert.ok(hotelProgram.includes('Production startup blocked: JwtSettings:SecretKey'), 'Hotel.API must fail-fast on weak/default JWT secret');
+  assert.ok(hotelProgram.includes('Production startup blocked: WebhookSettings:VietQrSecret'), 'Hotel.API must fail-fast on weak/default VietQR secret');
+
+  const posProgram = fs.readFileSync(path.join(srcRoot, 'Services', 'FoodOrderService', 'FoodOrder.API', 'Program.cs'), 'utf8');
+  assert.ok(posProgram.includes('Production startup blocked: JwtSettings:SecretKey'), 'FoodOrder.API must fail-fast on weak/default JWT secret');
+
+  const webhookController = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'HotelService', 'Hotel.API', 'Controllers', 'WebhooksController.cs'),
+    'utf8'
+  );
+  assert.ok(!webhookController.includes('TX-{Guid.NewGuid()'), 'WebhooksController must not fabricate random TX GUIDs');
+  assert.ok(webhookController.includes('Thiếu mã giao dịch'), 'WebhooksController must reject webhooks missing id/referenceCode');
+});
+
+test('Phase 2 Resilience & Observability: Gateway routes, Correlation ID, SQL timeouts, background workers & SMTP backoff', () => {
+  const gwCfg = JSON.parse(fs.readFileSync(path.join(srcRoot, 'ApiGateway', 'appsettings.json'), 'utf8'));
+  const routes = gwCfg.ReverseProxy?.Routes ?? {};
+
+  assert.equal(routes['bookings-public-lookup-route']?.RateLimiterPolicy, 'public-lookup');
+  assert.equal(routes['bookings-public-lookup-route']?.Match?.Path, '/api/bookings/public/lookup');
+  assert.equal(routes['guests-public-change-password-route']?.RateLimiterPolicy, 'strict-auth');
+  assert.equal(routes['guests-public-change-password-route']?.Match?.Path, '/api/guests/public/me/change-password');
+  assert.equal(routes['webhooks-vietqr-route']?.RateLimiterPolicy, 'webhook-ingest');
+  assert.equal(routes['webhooks-vietqr-route']?.Match?.Path, '/api/webhooks/vietqr');
+
+  const gwProgram = fs.readFileSync(path.join(srcRoot, 'ApiGateway', 'Program.cs'), 'utf8');
+  assert.ok(gwProgram.includes('"public-lookup"'), 'ApiGateway must define public-lookup rate-limiter policy');
+  assert.ok(gwProgram.includes('"webhook-ingest"'), 'ApiGateway must define webhook-ingest rate-limiter policy');
+  assert.ok(gwProgram.includes('X-Correlation-Id'), 'ApiGateway must propagate X-Correlation-Id');
+  assert.ok(gwProgram.includes('WithExposedHeaders("X-Correlation-Id")'), 'ApiGateway CORS must expose X-Correlation-Id');
+
+  const asaMiddleware = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'HotelService', 'Hotel.API', 'Middlewares', 'AsaExceptionMiddleware.cs'),
+    'utf8'
+  );
+  assert.ok(asaMiddleware.includes('case KeyNotFoundException'), 'AsaExceptionMiddleware must map KeyNotFoundException to 404');
+  assert.ok(asaMiddleware.includes('traceId = context.TraceIdentifier'), 'AsaExceptionMiddleware must include traceId in error payloads');
+  assert.ok(asaMiddleware.includes('unauthorizedAccessEx.Message'), 'AsaExceptionMiddleware must surface specific UnauthorizedAccessException messages');
+
+  const posMiddleware = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'FoodOrderService', 'FoodOrder.API', 'Middleware', 'PosExceptionMiddleware.cs'),
+    'utf8'
+  );
+  assert.ok(posMiddleware.includes('traceId = context.TraceIdentifier'), 'PosExceptionMiddleware must include traceId in error payloads');
+
+  const hotelDi = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'HotelService', 'Hotel.Infrastructure', 'DependencyInjection.cs'),
+    'utf8'
+  );
+  assert.ok(hotelDi.includes('CommandTimeout(30)'), 'HotelDbContext must set SQL CommandTimeout(30)');
+  assert.ok(
+    !hotelDi.includes('sqlOptions.EnableRetryOnFailure'),
+    'HotelDbContext must NOT enable EnableRetryOnFailure because UnitOfWork uses explicit BeginTransactionAsync'
+  );
+  assert.ok(hotelDi.includes('RefreshTokenCleanupWorker'), 'Hotel.Infrastructure must register RefreshTokenCleanupWorker');
+
+  const posProgram = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'FoodOrderService', 'FoodOrder.API', 'Program.cs'),
+    'utf8'
+  );
+  assert.ok(posProgram.includes('CommandTimeout(30)'), 'PosDbContext must set SQL CommandTimeout(30)');
+  assert.ok(posProgram.includes('EnableRetryOnFailure'), 'PosDbContext must enable transient SQL retry');
+  assert.ok(posProgram.includes('PosFailedSyncRetryWorker'), 'FoodOrder.API must register PosFailedSyncRetryWorker');
+
+  assert.equal(
+    fs.existsSync(path.join(srcRoot, 'Services', 'FoodOrderService', 'FoodOrder.API', 'Services', 'PosFailedSyncRetryWorker.cs')),
+    true,
+    'PosFailedSyncRetryWorker.cs must exist'
+  );
+  assert.equal(
+    fs.existsSync(path.join(srcRoot, 'Services', 'HotelService', 'Hotel.Infrastructure', 'BackgroundJobs', 'RefreshTokenCleanupWorker.cs')),
+    true,
+    'RefreshTokenCleanupWorker.cs must exist'
+  );
+
+  const emailWorker = fs.readFileSync(
+    path.join(srcRoot, 'Services', 'HotelService', 'Hotel.Infrastructure', 'Notifications', 'BackgroundEmailService.cs'),
+    'utf8'
+  );
+  assert.ok(emailWorker.includes('SendWithRetryAsync'), 'BackgroundEmailService must retry transient SMTP failures');
+  assert.ok(emailWorker.includes('IsTransientSmtpError'), 'BackgroundEmailService must classify transient SMTP errors');
+});
+

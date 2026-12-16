@@ -57,6 +57,26 @@ public class GuestsController : ControllerBase
         return Ok(bookings);
     }
 
+    public record ChangeGuestPasswordRequest(string CurrentPassword, string NewPassword);
+
+    // 0d. Đổi mật khẩu dành riêng cho tài khoản thành viên Khách hàng
+    [Authorize(Roles = "Guest")]
+    [HttpPut("public/me/change-password")]
+    public async Task<IActionResult> ChangeMyPassword(
+        [FromBody] ChangeGuestPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_currentUser.UserId.HasValue)
+        {
+            return Unauthorized(new { message = "Phiên đăng nhập khách hàng không hợp lệ." });
+        }
+
+        await _sender.Send(
+            new ChangeGuestPasswordCommand(_currentUser.UserId.Value, request.CurrentPassword, request.NewPassword),
+            cancellationToken);
+        return NoContent();
+    }
+
     [Authorize(Roles = "Admin,Manager,Receptionist")]
     [HttpGet]
     public async Task<IActionResult> GetGuests(

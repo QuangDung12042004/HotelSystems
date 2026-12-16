@@ -1,4 +1,4 @@
-﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +16,7 @@ public class PosRoomChargeConsumer : BackgroundService
     private const string ExchangeName = "asa_pms.pos.exchange";
     private const string QueueName = "pos_room_charges_queue";
     private const string RoutingKey = "pos.order.charged";
+    private const string RefundRoutingKey = "pos.order.cancelled";
     private const string DeadLetterExchangeName = "asa_pms.pos.dlx";
     private const string DeadLetterQueueName = "pos_room_charges_dlq";
     private const string DeadLetterRoutingKey = "pos.order.charged.dead";
@@ -89,6 +90,7 @@ public class PosRoomChargeConsumer : BackgroundService
         _channel.ExchangeDeclare(ExchangeName, ExchangeType.Direct, durable: true, autoDelete: false);
         _channel.QueueDeclare(QueueName, durable: true, exclusive: false, autoDelete: false);
         _channel.QueueBind(QueueName, ExchangeName, RoutingKey);
+        _channel.QueueBind(QueueName, ExchangeName, RefundRoutingKey);
 
         _channel.ExchangeDeclare(DeadLetterExchangeName, ExchangeType.Direct, durable: true, autoDelete: false);
         _channel.QueueDeclare(DeadLetterQueueName, durable: true, exclusive: false, autoDelete: false);
@@ -106,11 +108,21 @@ public class PosRoomChargeConsumer : BackgroundService
     private async Task HandleMessageAsync(object sender, BasicDeliverEventArgs ea)
     {
         string rawJson = Encoding.UTF8.GetString(ea.Body.ToArray());
+        bool isRefundMessage = string.Equals(ea.RoutingKey, RefundRoutingKey, StringComparison.OrdinalIgnoreCase);
 
-        PosOrderChargedEvent? evt;
+        PosOrderChargedEvent? chargeEvt = null;
+        PosOrderCancelledEvent? cancelEvt = null;
+
         try
         {
-            evt = JsonSerializer.Deserialize<PosOrderChargedEvent>(rawJson, JsonOptions);
+            if (isRefundMessage)
+            {
+                cancelEvt = JsonSerializer.Deserialize<PosOrderCancelledEvent>(rawJson, JsonOptions);
+            }
+            else
+            {
+                chargeEvt = JsonSerializer.Deserialize<PosOrderChargedEvent>(rawJson, JsonOptions);
+            }
         }
         catch (JsonException jsonEx)
         {
@@ -120,13 +132,16 @@ public class PosRoomChargeConsumer : BackgroundService
             return;
         }
 
-        if (evt is null)
+        if ((!isRefundMessage && chargeEvt is null) || (isRefundMessage && cancelEvt is null))
         {
             _logger.LogWarning("Gói tin POS không hợp lệ, chuyển sang DLQ: {Json}", rawJson);
             PublishToDeadLetterQueue(ea, "InvalidNullPayload");
             _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
             return;
         }
+
+        string orderCode = isRefundMessage ? cancelEvt!.OrderCode : chargeEvt!.OrderCode;
+        Guid eventId = isRefundMessage ? cancelEvt!.EventId : chargeEvt!.EventId;
 
         Exception? lastTransientEx = null;
         int maxAttempts = RetryDelays.Length + 1;
@@ -138,36 +153,54 @@ public class PosRoomChargeConsumer : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 var syncService = scope.ServiceProvider.GetRequiredService<IPosChargeSyncService>();
 
-                var result = await syncService.ApplyPosRoomChargeAsync(
-                    new PosChargeSyncInput(
-                        evt.EventId,
-                        evt.OrderId,
-                        evt.OrderCode,
-                        evt.BookingId,
-                        evt.RoomNumber,
-                        evt.TotalAmount,
-                        evt.OccurredAtUtc),
-                    _stoppingToken);
+                PosChargeSyncResult result = isRefundMessage
+                    ? await syncService.RefundPosRoomChargeAsync(
+                        new PosRefundSyncInput(
+                            cancelEvt!.EventId,
+                            cancelEvt.OrderId,
+                            cancelEvt.OrderCode,
+                            cancelEvt.BookingId,
+                            cancelEvt.RoomNumber,
+                            cancelEvt.RefundAmount,
+                            cancelEvt.Reason,
+                            cancelEvt.OccurredAtUtc),
+                        _stoppingToken)
+                    : await syncService.ApplyPosRoomChargeAsync(
+                        new PosChargeSyncInput(
+                            chargeEvt!.EventId,
+                            chargeEvt.OrderId,
+                            chargeEvt.OrderCode,
+                            chargeEvt.BookingId,
+                            chargeEvt.RoomNumber,
+                            chargeEvt.TotalAmount,
+                            chargeEvt.OccurredAtUtc),
+                        _stoppingToken);
 
                 _channel!.BasicAck(ea.DeliveryTag, multiple: false);
 
                 if (result.AlreadyProcessed)
                 {
-                    _logger.LogWarning("Đơn POS {OrderCode} (EventId={EventId}) đã được xử lý trước đó. Bỏ qua.",
-                        evt.OrderCode, evt.EventId);
+                    _logger.LogWarning("Thông điệp POS {OrderCode} (EventId={EventId}) đã được xử lý trước đó. Bỏ qua.",
+                        orderCode, eventId);
+                }
+                else if (isRefundMessage)
+                {
+                    _logger.LogInformation(
+                        "Đã hoàn -{Amount}đ từ hủy đơn {OrderCode} vào Booking {BookingCode} (Tổng mới: {Total}đ).",
+                        cancelEvt!.RefundAmount, orderCode, result.BookingCode, result.NewTotalAmount);
                 }
                 else
                 {
                     _logger.LogInformation(
                         "Đã cộng {Amount}đ từ đơn {OrderCode} vào Booking {BookingCode} (Tổng mới: {Total}đ).",
-                        evt.TotalAmount, evt.OrderCode, result.BookingCode, result.NewTotalAmount);
+                        chargeEvt!.TotalAmount, orderCode, result.BookingCode, result.NewTotalAmount);
                 }
                 return;
             }
             catch (DomainException domainEx)
             {
                 // Lỗi nghiệp vụ (VD: khách đã Check-out) -> chuyển thẳng DLQ, không retry
-                _logger.LogWarning("Từ chối cộng phí POS: {Message}", domainEx.Message);
+                _logger.LogWarning("Từ chối đồng bộ POS ({RoutingKey}): {Message}", ea.RoutingKey, domainEx.Message);
                 PublishToDeadLetterQueue(ea, $"DomainRejected:{domainEx.Message}");
                 _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
                 return;
@@ -186,7 +219,7 @@ public class PosRoomChargeConsumer : BackgroundService
                     _logger.LogWarning(
                         ex,
                         "Lỗi tạm thời khi xử lý message POS {OrderCode} (lần {Attempt}/{MaxAttempts}), đợi {DelayMs}ms trước khi thử lại.",
-                        evt.OrderCode, attempt, maxAttempts, delay.TotalMilliseconds);
+                        orderCode, attempt, maxAttempts, delay.TotalMilliseconds);
                     try
                     {
                         await Task.Delay(delay, _stoppingToken);
@@ -203,7 +236,7 @@ public class PosRoomChargeConsumer : BackgroundService
         _logger.LogError(
             lastTransientEx,
             "Đã hết {MaxAttempts} lần thử lại cho message POS {OrderCode}, chuyển sang DLQ.",
-            maxAttempts, evt.OrderCode);
+            maxAttempts, orderCode);
         PublishToDeadLetterQueue(ea, $"TransientExhausted:{lastTransientEx?.Message}");
         _channel!.BasicNack(ea.DeliveryTag, multiple: false, requeue: false);
     }

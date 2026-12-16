@@ -36,4 +36,8 @@ export interface RevenueReportData {
   pendingRevenue: number;
   dailyBreakdown: DailyRevenueItem[];
   invoices: InvoiceSummaryItem[];
+  noShowCount?: number;
+  actualCollectedRevenue?: number;
+  outstandingReceivable?: number;
+  retainedCancellationRevenue?: number;
 }

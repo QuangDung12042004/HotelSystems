@@ -49,13 +49,13 @@ public class PosExceptionMiddleware
                 break;
 
             case DbUpdateException dbEx:
-                _logger.LogWarning(dbEx, "Xung đột dữ liệu POS khi lưu SQL Server.");
+                _logger.LogWarning(dbEx, "Xung đột dữ liệu POS khi lưu SQL Server [TraceId: {TraceId}].", context.TraceIdentifier);
                 statusCode = StatusCodes.Status409Conflict;
                 message = "Dữ liệu bị trùng lặp hoặc xung đột khi lưu. Vui lòng kiểm tra lại.";
                 break;
 
             default:
-                _logger.LogError(exception, "Lỗi không mong muốn trong FoodOrder.API.");
+                _logger.LogError(exception, "Lỗi không mong muốn trong FoodOrder.API [TraceId: {TraceId}].", context.TraceIdentifier);
                 statusCode = StatusCodes.Status500InternalServerError;
                 message = "Đã xảy ra lỗi nội bộ tại hệ thống nhà hàng (POS).";
                 break;
@@ -74,6 +74,7 @@ public class PosExceptionMiddleware
         {
             status = statusCode,
             message,
+            traceId = context.TraceIdentifier,
             timestamp = DateTime.UtcNow
         };
 

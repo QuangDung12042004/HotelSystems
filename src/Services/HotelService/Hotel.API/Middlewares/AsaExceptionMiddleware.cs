@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using Hotel.Application.Common.Exceptions;
 using Hotel.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -72,37 +72,47 @@ public class AsaExceptionMiddleware
             case NotFoundException notFoundEx:
                 statusCode = (int)HttpStatusCode.NotFound;
                 errorMessage = notFoundEx.Message;
-                _logger.LogWarning("Không tìm thấy tài nguyên (404): {Message}", notFoundEx.Message);
+                _logger.LogWarning("Không tìm thấy tài nguyên (404) [TraceId: {TraceId}]: {Message}", context.TraceIdentifier, notFoundEx.Message);
+                break;
+
+            case KeyNotFoundException keyNotFoundEx:
+                statusCode = (int)HttpStatusCode.NotFound;
+                errorMessage = string.IsNullOrWhiteSpace(keyNotFoundEx.Message)
+                    ? "Không tìm thấy tài nguyên yêu cầu."
+                    : keyNotFoundEx.Message;
+                _logger.LogWarning("Không tìm thấy tài nguyên (404) [TraceId: {TraceId}]: {Message}", context.TraceIdentifier, errorMessage);
                 break;
 
             case ConflictException conflictEx:
                 statusCode = (int)HttpStatusCode.Conflict;
                 errorMessage = conflictEx.Message;
-                _logger.LogWarning("Trùng lặp dữ liệu duy nhất (409): {Message}", conflictEx.Message);
+                _logger.LogWarning("Trùng lặp dữ liệu duy nhất (409) [TraceId: {TraceId}]: {Message}", context.TraceIdentifier, conflictEx.Message);
                 break;
 
             case ConcurrencyException concurrencyEx:
                 statusCode = (int)HttpStatusCode.Conflict;
                 errorMessage = concurrencyEx.Message;
-                _logger.LogWarning("Xung đột dữ liệu đồng thời (409): {Message}", concurrencyEx.Message);
+                _logger.LogWarning("Xung đột dữ liệu đồng thời (409) [TraceId: {TraceId}]: {Message}", context.TraceIdentifier, concurrencyEx.Message);
                 break;
 
             case DbUpdateConcurrencyException dbConcurrencyEx:
                 statusCode = (int)HttpStatusCode.Conflict;
                 errorMessage = "Dữ liệu phòng hoặc đơn đặt phòng vừa được một nhân viên khác cập nhật trước đó. Vui lòng tải lại màn hình và thử lại.";
-                _logger.LogWarning(dbConcurrencyEx, "Xung đột phiên bản dữ liệu EF Core (409)");
+                _logger.LogWarning(dbConcurrencyEx, "Xung đột phiên bản dữ liệu EF Core (409) [TraceId: {TraceId}]", context.TraceIdentifier);
                 break;
 
-            case UnauthorizedAccessException:
+            case UnauthorizedAccessException unauthorizedAccessEx:
                 statusCode = (int)HttpStatusCode.Forbidden;
-                errorMessage = "Bạn không có quyền truy cập tài nguyên này.";
-                _logger.LogWarning("Lỗi phân quyền (403): {Message}", exception.Message);
+                errorMessage = string.IsNullOrWhiteSpace(unauthorizedAccessEx.Message)
+                    ? "Bạn không có quyền truy cập tài nguyên này."
+                    : unauthorizedAccessEx.Message;
+                _logger.LogWarning("Lỗi phân quyền (403) [TraceId: {TraceId}]: {Message}", context.TraceIdentifier, errorMessage);
                 break;
 
             default:
                 statusCode = (int)HttpStatusCode.InternalServerError;
                 errorMessage = "Hệ thống đang gặp sự cố kỹ thuật. Vui lòng thử lại sau.";
-                _logger.LogError(exception, "Lỗi hệ thống tại {Path}", context.Request.Path);
+                _logger.LogError(exception, "Lỗi hệ thống tại {Path} [TraceId: {TraceId}]", context.Request.Path, context.TraceIdentifier);
                 break;
         }
 
@@ -113,6 +123,7 @@ public class AsaExceptionMiddleware
             status = statusCode,
             message = errorMessage,
             errors = validationErrors,
+            traceId = context.TraceIdentifier,
             timestamp = DateTime.UtcNow
         };
 

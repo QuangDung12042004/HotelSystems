@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
@@ -65,12 +65,6 @@ namespace Hotel.Application.Features.Bookings.Commands
                 }
             }
 
-            var booking = await _unitOfWork.Bookings.GetWithFolioAsync(request.BookingId, cancellationToken)
-                ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
-
-            var room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
-                ?? throw new DomainException($"Không tìm thấy phòng với mã {booking.RoomId}.");
-
             string staff = string.IsNullOrWhiteSpace(request.RecordedBy) ? "System" : request.RecordedBy.Trim();
 
             if (request.AdditionalPosCharges < 0)
@@ -78,94 +72,115 @@ namespace Hotel.Application.Features.Bookings.Commands
                 throw new DomainException("Các khoản phí bổ sung không được nhỏ hơn 0.");
             }
 
-            // Kiểm tra điều kiện tiên quyết trước khi thay đổi trạng thái (strong exception safety)
-            if (booking.Status != BookingStatus.CheckedIn)
-            {
-                throw new DomainException("Chỉ có thể làm thủ tục Check-out cho đơn đặt phòng đang ở trạng thái Checked-In.");
-            }
+            Booking booking;
+            Room room;
 
-            if (!request.AllowUnpaidCheckOut)
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            try
             {
-                if (booking.PendingDepositAmount > 0m)
+                booking = await _unitOfWork.Bookings.GetWithFolioAsync(request.BookingId, cancellationToken)
+                    ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
+
+                await _unitOfWork.Bookings.LockRoomsForBookingAsync([booking.RoomId], cancellationToken);
+
+                room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
+                    ?? throw new DomainException($"Không tìm thấy phòng với mã {booking.RoomId}.");
+
+                // Kiểm tra điều kiện tiên quyết trước khi thay đổi trạng thái (strong exception safety)
+                if (booking.Status != BookingStatus.CheckedIn)
                 {
-                    throw new DomainException(
-                        $"Đơn đặt phòng đang có giao dịch đặt cọc chờ xác minh ({booking.PendingDepositAmount:N0}đ). Vui lòng xác nhận hoặc từ chối giao dịch trước khi trả phòng.");
+                    throw new DomainException("Chỉ có thể làm thủ tục Check-out cho đơn đặt phòng đang ở trạng thái Checked-In.");
                 }
 
-                decimal projectedBalance = booking.BalanceDue + request.AdditionalPosCharges;
-                if (!request.PaymentMethod.HasValue && projectedBalance > 0m)
+                if (!request.AllowUnpaidCheckOut)
                 {
-                    throw new DomainException(
-                        $"Khách vẫn còn dư nợ chưa thanh toán ({projectedBalance:N0}đ). Vui lòng tất toán hoặc chọn phương thức thanh toán trước khi trả phòng.");
+                    if (booking.PendingDepositAmount > 0m)
+                    {
+                        throw new DomainException(
+                            $"Đơn đặt phòng đang có giao dịch đặt cọc chờ xác minh ({booking.PendingDepositAmount:N0}đ). Vui lòng xác nhận hoặc từ chối giao dịch trước khi trả phòng.");
+                    }
+
+                    decimal projectedBalance = booking.BalanceDue + request.AdditionalPosCharges;
+                    if (!request.PaymentMethod.HasValue && projectedBalance > 0m)
+                    {
+                        throw new DomainException(
+                            $"Khách vẫn còn dư nợ chưa thanh toán ({projectedBalance:N0}đ). Vui lòng tất toán hoặc chọn phương thức thanh toán trước khi trả phòng.");
+                    }
+
+                    if (!request.PaymentMethod.HasValue && projectedBalance < 0m)
+                    {
+                        throw new DomainException(
+                            $"Khách đang thanh toán dư ({Math.Abs(projectedBalance):N0}đ). Vui lòng hoàn tiền thừa trước khi trả phòng.");
+                    }
                 }
 
-                if (!request.PaymentMethod.HasValue && projectedBalance < 0m)
+                if (request.AdditionalPosCharges > 0)
                 {
-                    throw new DomainException(
-                        $"Khách đang thanh toán dư ({Math.Abs(projectedBalance):N0}đ). Vui lòng hoàn tiền thừa trước khi trả phòng.");
-                }
-            }
-
-            if (request.AdditionalPosCharges > 0)
-            {
-                var extraItem = new FolioItem(
-                    booking.Id,
-                    FolioItemType.PosCharge,
-                    "Phụ thu tại quầy / Minibar khi Check-out",
-                    request.AdditionalPosCharges,
-                    createdBy: staff);
-
-                booking.AddFolioItem(extraItem);
-            }
-
-            if (request.PaymentMethod.HasValue)
-            {
-                if (booking.BalanceDue > 0)
-                {
-                    var settlement = new Payment(
+                    var extraItem = new FolioItem(
                         booking.Id,
-                        booking.BalanceDue,
-                        request.PaymentMethod.Value,
-                        PaymentType.Settlement,
-                        staff,
-                        note: "Thanh toán tất toán khi Check-out",
-                        transactionRef: request.TransactionRef,
-                        paidAtUtc: _clock.UtcNow);
+                        FolioItemType.PosCharge,
+                        "Phụ thu tại quầy / Minibar khi Check-out",
+                        request.AdditionalPosCharges,
+                        createdBy: staff);
 
-                    booking.RecordPayment(settlement);
+                    booking.AddFolioItem(extraItem);
                 }
-                else if (booking.BalanceDue < 0)
+
+                if (request.PaymentMethod.HasValue)
                 {
-                    var refund = new Payment(
-                        booking.Id,
-                        Math.Abs(booking.BalanceDue),
-                        request.PaymentMethod.Value,
-                        PaymentType.Refund,
-                        staff,
-                        note: "Hoàn trả phần tiền cọc dư khi Check-out",
-                        transactionRef: request.TransactionRef,
-                        paidAtUtc: _clock.UtcNow);
+                    if (booking.BalanceDue > 0)
+                    {
+                        var settlement = new Payment(
+                            booking.Id,
+                            booking.BalanceDue,
+                            request.PaymentMethod.Value,
+                            PaymentType.Settlement,
+                            staff,
+                            note: "Thanh toán tất toán khi Check-out",
+                            transactionRef: request.TransactionRef,
+                            paidAtUtc: _clock.UtcNow);
 
-                    booking.RecordPayment(refund);
+                        booking.RecordPayment(settlement);
+                    }
+                    else if (booking.BalanceDue < 0)
+                    {
+                        var refund = new Payment(
+                            booking.Id,
+                            Math.Abs(booking.BalanceDue),
+                            request.PaymentMethod.Value,
+                            PaymentType.Refund,
+                            staff,
+                            note: "Hoàn trả phần tiền cọc dư khi Check-out",
+                            transactionRef: request.TransactionRef,
+                            paidAtUtc: _clock.UtcNow);
+
+                        booking.RecordPayment(refund);
+                    }
                 }
+
+                booking.CheckOutGuest(request.AllowUnpaidCheckOut, _clock.UtcNow);
+                room.CheckOut();
+
+                if (request.AllowUnpaidCheckOut)
+                {
+                    await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                        staff,
+                        request.RecordedByRole ?? "Manager",
+                        "UnpaidCheckOutAllowed",
+                        "Booking",
+                        booking.BookingCode,
+                        $"Cho phép Check-out công nợ đơn {booking.BookingCode} với số dư còn lại {booking.BalanceDue:N0}đ.",
+                        occurredAtUtc: _clock.UtcNow), cancellationToken);
+                }
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
             }
-
-            booking.CheckOutGuest(request.AllowUnpaidCheckOut, _clock.UtcNow);
-            room.CheckOut();
-
-            if (request.AllowUnpaidCheckOut)
+            catch
             {
-                await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
-                    staff,
-                    request.RecordedByRole ?? "Manager",
-                    "UnpaidCheckOutAllowed",
-                    "Booking",
-                    booking.BookingCode,
-                    $"Cho phép Check-out công nợ đơn {booking.BookingCode} với số dư còn lại {booking.BalanceDue:N0}đ.",
-                    occurredAtUtc: _clock.UtcNow), cancellationToken);
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                throw;
             }
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (_realtimeNotifier is not null)
             {

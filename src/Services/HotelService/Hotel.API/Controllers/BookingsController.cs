@@ -1,4 +1,4 @@
-﻿using Hotel.Application.Common.Interfaces;
+using Hotel.Application.Common.Interfaces;
 using Hotel.Application.Features.Bookings.Commands;
 using Hotel.Application.Features.Bookings.Queries;
 using Hotel.Domain.Enums;
@@ -181,9 +181,14 @@ public class BookingsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/cancel")]
-    public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Cancel(
+        Guid id,
+        [FromQuery] bool allowCancelWithPaidDeposit = false,
+        CancellationToken cancellationToken = default)
     {
-        await _sender.Send(new CancelBookingCommand(id), cancellationToken);
+        await _sender.Send(
+            new CancelBookingCommand(id, allowCancelWithPaidDeposit, _currentUser.UserName, _currentUser.Role),
+            cancellationToken);
         return NoContent();
     }
 

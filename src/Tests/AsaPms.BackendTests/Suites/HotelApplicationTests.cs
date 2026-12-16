@@ -941,6 +941,135 @@ public static class HotelApplicationTests
             Assert.True(auditLogs.Any(l => l.Action == "VietQrWebhookAutoVerified"));
         });
 
+        t.TestAsync("Phase 1 Security & Accounting: Guest Takeover Guard, Guest ChangePassword, Cancel Paid-Deposit Guard, Promo Release & Weekend Sync", async () =>
+        {
+            var uow = new InMemoryUnitOfWork();
+            var email = new InMemoryEmailService();
+            var clock = new FakeClock(new DateTime(2026, 12, 10, 5, 0, 0, DateTimeKind.Utc)); // Thu 2026-12-10
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["JwtSettings:SecretKey"] = TestSecretKey,
+                    ["JwtSettings:Issuer"] = "ASA_PMS_Hotel",
+                    ["JwtSettings:Audience"] = "ASA_PMS_Clients",
+                    ["JwtSettings:ExpirationMinutes"] = "15"
+                })
+                .Build();
+
+            var services = new ServiceCollection();
+            services.AddApplication();
+            services.AddSingleton<IConfiguration>(config);
+            services.AddSingleton<IClock>(clock);
+            services.AddSingleton<IUnitOfWork>(uow);
+            services.AddSingleton<IEmailService>(email);
+            services.AddSingleton<IBookingNotificationService>(new BookingNotificationService(email, clock));
+            services.AddSingleton<IBookingReadRepository>(new InMemoryBookingReadRepository(uow));
+            services.AddSingleton<IPasswordHasher, PasswordHasher>();
+            services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+            services.AddSingleton<IWebhookIdempotencyStore, InMemoryWebhookIdempotencyStore>();
+            services.AddSingleton<IPricingService>(new TestPricingService(20m));
+
+            using var provider = services.BuildServiceProvider();
+            var sender = provider.GetRequiredService<ISender>();
+
+            Guid dlxType = await sender.Send(new CreateRoomTypeCommand("DLX", "Deluxe", 2, 1_000_000m));
+            Guid sutType = await sender.Send(new CreateRoomTypeCommand("SUT", "Suite", 4, 1_500_000m));
+            Guid room101 = await sender.Send(new CreateRoomCommand("101", 1, dlxType, 1_000_000m));
+            Guid room201 = await sender.Send(new CreateRoomCommand("201", 2, sutType, 1_500_000m));
+
+            // 1. Account Takeover Guard: tạo khách đã lưu trú có email -> chặn đăng ký bằng email khác
+            var existingBooking = await sender.Send(new CreateBookingCommand(
+                room101, "Trần Bảo Châu", "0905551111",
+                new DateTime(2026, 12, 10), new DateTime(2026, 12, 11),
+                GuestEmail: "chau.tran@example.com"));
+
+            await Assert.ThrowsAsync<DomainException>(
+                () => sender.Send(new RegisterGuestAccountCommand("Kẻ Mạo Danh", "0905551111", "hacker@evil.com", "secret123")),
+                "email đã đăng ký");
+
+            var claimed = await sender.Send(new RegisterGuestAccountCommand(
+                "Trần Bảo Châu", "0905551111", "chau.tran@example.com", "secret123"));
+            Assert.True(!string.IsNullOrWhiteSpace(claimed.AccessToken));
+
+            // Đổi mật khẩu dành riêng cho Guest
+            await Assert.ThrowsAsync<DomainException>(
+                () => sender.Send(new ChangeGuestPasswordCommand(claimed.GuestId, "wrongpass", "newpass123")),
+                "không chính xác");
+            await sender.Send(new ChangeGuestPasswordCommand(claimed.GuestId, "secret123", "newpass123"));
+            var relogin = await sender.Send(new LoginGuestAccountCommand("0905551111", "newpass123"));
+            Assert.Equal(claimed.GuestId, relogin.GuestId);
+
+            // Hủy đơn 1 để giải phóng phòng 101
+            await sender.Send(new CancelBookingCommand(existingBooking.Id));
+
+            // 2. Promo release + Paid Deposit Guard khi hủy đơn
+            await sender.Send(new CreatePromoCodeCommand(
+                "FLASH100", "Giảm 100k", DiscountType.FixedAmount, 100_000m, null, 0m,
+                clock.UtcNow.AddDays(-1), clock.UtcNow.AddDays(10), MaxUses: 1));
+
+            var paidPromoBooking = await sender.Send(new CreateBookingCommand(
+                room101, "Lê Minh Đức", "0905552222",
+                new DateTime(2026, 12, 10), new DateTime(2026, 12, 11),
+                PromoCode: "FLASH100"));
+
+            var promoAfterCreate = await uow.PromoCodes.GetByCodeAsync("FLASH100");
+            Assert.Equal(1, promoAfterCreate!.CurrentUses);
+
+            await sender.Send(new RecordPaymentCommand(
+                paidPromoBooking.Id, 300_000m, PaymentMethod.VietQr, PaymentType.Deposit, "letan"));
+
+            // Chặn hủy mặc định khi đã có tiền cọc xác minh
+            await Assert.ThrowsAsync<DomainException>(
+                () => sender.Send(new CancelBookingCommand(paidPromoBooking.Id)),
+                "đã ghi nhận thanh toán");
+
+            // Chặn Receptionist bật AllowCancelWithPaidDeposit
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+                () => sender.Send(new CancelBookingCommand(paidPromoBooking.Id, AllowCancelWithPaidDeposit: true, ActorName: "letan", ActorRole: "Receptionist")),
+                "Quản lý hoặc Admin");
+
+            // Manager xác nhận hủy giữ cọc -> hoàn lượt PromoCode về 0 và ghi AuditLog
+            await sender.Send(new CancelBookingCommand(paidPromoBooking.Id, AllowCancelWithPaidDeposit: true, ActorName: "manager", ActorRole: "Manager"));
+            var promoAfterCancel = await uow.PromoCodes.GetByCodeAsync("FLASH100");
+            Assert.Equal(0, promoAfterCancel!.CurrentUses);
+            var logs = await sender.Send(new GetAuditLogsQuery());
+            Assert.True(logs.Any(l => l.Action == "BookingCancelledWithDepositRetained"));
+
+            // 3. Weekend surcharge sync trên ExtendStay -> ChangeRoom -> EarlyCheckOut + Overpayment Webhook Alert
+            // 2026-12-10 (Thu) -> 2026-12-11 (Fri): 1 đêm thường = 1.000.000đ
+            var stayBooking = await sender.Send(new CreateBookingCommand(
+                room101, "Phạm Gia Hân", "0905553333",
+                new DateTime(2026, 12, 10), new DateTime(2026, 12, 11)));
+            Assert.Equal(1_000_000m, stayBooking.TotalAmount);
+
+            await sender.Send(new CheckInBookingCommand(stayBooking.Id));
+
+            // Gia hạn sang 2026-12-12 (thêm đêm T6 11/12 -> +1.000.000đ + 200.000đ phụ thu cuối tuần = 2.200.000đ)
+            await sender.Send(new ExtendStayCommand(stayBooking.Id, new DateTime(2026, 12, 12), "letan"));
+            var afterExtend = await uow.Bookings.GetWithFolioAsync(stayBooking.Id);
+            Assert.Equal(2_200_000m, afterExtend!.TotalAmount);
+
+            // Đổi lên phòng 201 (1.500.000đ/đêm) cho 2 đêm (T5 + T6): +1.000.000đ tiền phòng + 100.000đ chênh lệch phụ thu T6 = 3.300.000đ
+            await sender.Send(new ChangeRoomCommand(stayBooking.Id, room201, "Nâng hạng", true, "letan"));
+            var afterUpgrade = await uow.Bookings.GetWithFolioAsync(stayBooking.Id);
+            Assert.Equal(3_300_000m, afterUpgrade!.TotalAmount);
+
+            // Khách chuyển khoản dư 4.000.000đ qua Webhook VietQR -> hạch toán đủ 3.300.000đ & ghi AuditLog cảnh báo chuyển dư 700.000đ
+            var overpayRes = await sender.Send(new ProcessVietQrWebhookCommand(
+                "SePay", "SEPAY-OVER-001", 4_000_000m, $"ASA {stayBooking.BookingCode}"));
+            Assert.True(overpayRes.Matched);
+            Assert.Contains("chuyển dư", overpayRes.Message);
+            var afterOverpayLogs = await sender.Send(new GetAuditLogsQuery());
+            Assert.True(afterOverpayLogs.Any(l => l.Action == "VietQrWebhookOverpayment"));
+
+            // Trả phòng sớm về ngày 11/12 (bỏ đêm T6 11/12): giảm -1.500.000đ tiền phòng & hoàn -300.000đ phụ thu T6 -> còn 1.500.000đ (hoàn dư 1.800.000đ)
+            await sender.Send(new EarlyCheckOutCommand(stayBooking.Id, new DateTime(2026, 12, 11), 0m, PaymentMethod.BankTransfer, "letan"));
+            var afterEarly = await uow.Bookings.GetWithFolioAsync(stayBooking.Id);
+            Assert.Equal(BookingStatus.CheckedOut, afterEarly!.Status);
+            Assert.Equal(1_500_000m, afterEarly.TotalAmount);
+            Assert.Equal(0m, afterEarly.BalanceDue);
+        });
+
         return Task.CompletedTask;
     }
 

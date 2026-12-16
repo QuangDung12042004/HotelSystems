@@ -122,6 +122,13 @@ namespace Hotel.Domain.Entities
             return discount;
         }
 
+        public void ReleaseRedemption()
+        {
+            if (CurrentUses <= 0) return;
+            CurrentUses--;
+            MarkAsUpdated();
+        }
+
         public void ToggleActive(bool isActive)
         {
             IsActive = isActive;

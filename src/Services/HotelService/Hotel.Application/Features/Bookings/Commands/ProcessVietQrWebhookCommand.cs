@@ -138,6 +138,8 @@ internal sealed class ProcessVietQrWebhookCommandHandler
         }
 
         Payment? verifiedPayment = null;
+        decimal appliedAmount = 0m;
+        decimal overpaymentAmount = 0m;
 
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
@@ -153,6 +155,7 @@ internal sealed class ProcessVietQrWebhookCommandHandler
             if (matchedPending is not null)
             {
                 verifiedPayment = booking.VerifyPayment(matchedPending.Id, "vietqr-webhook", _clock.UtcNow);
+                appliedAmount += verifiedPayment.Amount;
 
                 // Nếu khách chuyển nhiều hơn khoản cọc đã khai báo trước đó, tự động ghi nhận phần chênh lệch vào hóa đơn
                 decimal surplus = request.TransferAmount - matchedPending.Amount;
@@ -170,6 +173,7 @@ internal sealed class ProcessVietQrWebhookCommandHandler
                         status: PaymentStatus.Verified,
                         paidAtUtc: _clock.UtcNow);
                     booking.RecordPayment(extraPayment);
+                    appliedAmount += extraCredit;
                 }
             }
             else if (booking.BalanceDue > 0m)
@@ -187,12 +191,15 @@ internal sealed class ProcessVietQrWebhookCommandHandler
                     paidAtUtc: _clock.UtcNow);
 
                 booking.RecordPayment(verifiedPayment);
+                appliedAmount += creditAmount;
 
                 if (booking.Status == BookingStatus.Pending)
                 {
                     booking.Confirm(_clock.UtcNow);
                 }
             }
+
+            overpaymentAmount = Math.Max(0m, request.TransferAmount - appliedAmount);
 
             await _idempotencyStore.RecordAsync(
                 provider,
@@ -204,7 +211,7 @@ internal sealed class ProcessVietQrWebhookCommandHandler
                 cancellationToken);
 
             string summary = verifiedPayment is not null
-                ? $"Webhook {provider} tự động xác nhận {verifiedPayment.Amount:N0}đ (TX: {externalTxId}) cho đơn {booking.BookingCode}."
+                ? $"Webhook {provider} tự động xác nhận {appliedAmount:N0}đ (TX: {externalTxId}) cho đơn {booking.BookingCode}."
                 : $"Webhook {provider} ghi nhận giao dịch {request.TransferAmount:N0}đ (TX: {externalTxId}) nhưng đơn {booking.BookingCode} đã đủ thanh toán.";
 
             await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
@@ -216,6 +223,18 @@ internal sealed class ProcessVietQrWebhookCommandHandler
                 summary,
                 occurredAtUtc: _clock.UtcNow), cancellationToken);
 
+            if (overpaymentAmount > 0m)
+            {
+                await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                    "vietqr-webhook",
+                    "System",
+                    "VietQrWebhookOverpayment",
+                    "Booking",
+                    booking.BookingCode,
+                    $"CẢNH BÁO CHUYỂN DƯ: Khách chuyển {request.TransferAmount:N0}đ (TX: {externalTxId}) cho đơn {booking.BookingCode}, đã hạch toán {appliedAmount:N0}đ, dư {overpaymentAmount:N0}đ cần kế toán đối soát hoàn trả.",
+                    occurredAtUtc: _clock.UtcNow), cancellationToken);
+            }
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
         }
@@ -225,18 +244,21 @@ internal sealed class ProcessVietQrWebhookCommandHandler
             throw;
         }
 
-        if (verifiedPayment is not null)
+        if (verifiedPayment is not null || overpaymentAmount > 0m)
         {
             if (_realtimeNotifier is not null)
             {
+                string rtMessage = overpaymentAmount > 0m
+                    ? $"VietQR xác nhận {appliedAmount:N0}đ cho đơn {booking.BookingCode} (chuyển dư {overpaymentAmount:N0}đ cần hoàn lại)."
+                    : $"VietQR tự động xác nhận {appliedAmount:N0}đ cho đơn {booking.BookingCode}.";
                 await _realtimeNotifier.NotifyBookingChangedAsync(
                     booking.BookingCode,
-                    "PaymentAutoVerified",
-                    $"VietQR tự động xác nhận {verifiedPayment.Amount:N0}đ cho đơn {booking.BookingCode}.",
+                    overpaymentAmount > 0m ? "PaymentOverpaymentAlert" : "PaymentAutoVerified",
+                    rtMessage,
                     cancellationToken);
             }
 
-            if (_notificationService is not null && booking.GuestId.HasValue)
+            if (verifiedPayment is not null && _notificationService is not null && booking.GuestId.HasValue)
             {
                 var guest = await _unitOfWork.Guests.GetByIdAsync(booking.GuestId.Value, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(guest?.Email))
@@ -251,14 +273,18 @@ internal sealed class ProcessVietQrWebhookCommandHandler
             }
         }
 
+        string responseMessage = verifiedPayment is not null
+            ? (overpaymentAmount > 0m
+                ? $"Đã tự động xác nhận {appliedAmount:N0}đ cho đơn {booking.BookingCode}. Lưu ý: khách chuyển dư {overpaymentAmount:N0}đ (đã ghi nhật ký đối soát hoàn tiền)."
+                : $"Đã tự động xác nhận {appliedAmount:N0}đ và cập nhật đơn {booking.BookingCode}.")
+            : $"Đơn {booking.BookingCode} đã thanh toán đủ từ trước. Khoản chuyển dư {overpaymentAmount:N0}đ đã được ghi nhật ký đối soát hoàn tiền.";
+
         return new ProcessVietQrWebhookResult(
             true,
             false,
             booking.BookingCode,
             booking.Id,
             verifiedPayment?.Id,
-            verifiedPayment is not null
-                ? $"Đã tự động xác nhận {verifiedPayment.Amount:N0}đ và cập nhật đơn {booking.BookingCode}."
-                : $"Đơn {booking.BookingCode} đã thanh toán đủ từ trước.");
+            responseMessage);
     }
 }

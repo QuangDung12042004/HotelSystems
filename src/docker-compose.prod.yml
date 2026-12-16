@@ -30,7 +30,7 @@ services:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-guest}"
       RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASS:-guest}"
     ports:
-      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
     volumes:
       - asa_rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -60,7 +60,7 @@ services:
       JwtSettings__SecretKey: "${JWT_SECRET_KEY}"
       JwtSettings__Issuer: "${JWT_ISSUER:-ASA_PMS_Hotel}"
       JwtSettings__Audience: "${JWT_AUDIENCE:-ASA_PMS_Clients}"
-      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-120}"
+      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-15}"
       RabbitMq__HostName: "rabbitmq"
       RabbitMq__Port: "5672"
       RabbitMq__UserName: "${RABBITMQ_USER:-guest}"
@@ -68,6 +68,15 @@ services:
       SeedSettings__AdminUserName: "${SEED_ADMIN_USERNAME:-admin}"
       SeedSettings__AdminFullName: "${SEED_ADMIN_FULLNAME:-ASA System Administrator}"
       SeedSettings__AdminPassword: "${SEED_ADMIN_PASSWORD}"
+      WebhookSettings__VietQrSecret: "${VIETQR_WEBHOOK_SECRET}"
+      PricingSettings__WeekendSurchargePercent: "${PRICING_WEEKEND_SURCHARGE_PERCENT:-15}"
+      EmailSettings__SmtpHost: "${SMTP_HOST:-}"
+      EmailSettings__SmtpPort: "${SMTP_PORT:-587}"
+      EmailSettings__SmtpUser: "${SMTP_USER:-}"
+      EmailSettings__SmtpPassword: "${SMTP_PASSWORD:-}"
+      EmailSettings__FromAddress: "${EMAIL_FROM_ADDRESS:-no-reply@asagrand.id.vn}"
+      EmailSettings__FromName: "${EMAIL_FROM_NAME:-ASA Grand Forest Sanctuary}"
+      EmailSettings__EnableSsl: "${EMAIL_ENABLE_SSL:-true}"
     healthcheck:
       test:
         [
@@ -101,7 +110,7 @@ services:
       JwtSettings__SecretKey: "${JWT_SECRET_KEY}"
       JwtSettings__Issuer: "${JWT_ISSUER:-ASA_PMS_Hotel}"
       JwtSettings__Audience: "${JWT_AUDIENCE:-ASA_PMS_Clients}"
-      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-120}"
+      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-15}"
       RabbitMq__HostName: "rabbitmq"
       RabbitMq__Port: "5672"
       RabbitMq__UserName: "${RABBITMQ_USER:-guest}"
@@ -134,7 +143,7 @@ services:
       foodorder-api:
         condition: service_healthy
     ports:
-      - "${GATEWAY_PORT:-5000}:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-5000}:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
       ASPNETCORE_URLS: "http://+:8080"

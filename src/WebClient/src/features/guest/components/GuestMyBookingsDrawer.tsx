@@ -12,6 +12,7 @@ import {
   lookupPublicBooking,
   PublicBookingLookupResult,
   useCancelPublicBookingMutation,
+  useChangeGuestPasswordMutation,
   useMyGuestAccountBookingsQuery,
 } from '../api/guestQueries';
 import { GuestBookingReceipt } from '../types/guest.types';
@@ -83,6 +84,7 @@ export const GuestMyBookingsDrawer: React.FC = () => {
   const dispatch = useAppDispatch();
   const { isMyBookingsOpen, myBookings, guestAccount } = useAppSelector((state) => state.guest);
   const cancelMutation = useCancelPublicBookingMutation();
+  const changePasswordMutation = useChangeGuestPasswordMutation(guestAccount?.accessToken);
   const accountBookingsQuery = useMyGuestAccountBookingsQuery(guestAccount?.accessToken);
 
   const [activeTab, setActiveTab] = useState<'account' | 'saved' | 'lookup'>(() =>
@@ -99,6 +101,11 @@ export const GuestMyBookingsDrawer: React.FC = () => {
   const [lookupResult, setLookupResult] = useState<PublicBookingLookupResult | null>(null);
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [isPasswordPanelOpen, setIsPasswordPanelOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordFormError, setPasswordFormError] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -195,6 +202,43 @@ export const GuestMyBookingsDrawer: React.FC = () => {
         err instanceof Error
           ? err.message
           : 'Không thể hủy đặt phòng vào lúc này. Vui lòng thử lại hoặc liên hệ lễ tân.'
+      );
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordFormError(null);
+
+    if (!currentPassword.trim()) {
+      setPasswordFormError('Vui lòng nhập mật khẩu hiện tại.');
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      setPasswordFormError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordFormError('Xác nhận mật khẩu mới không khớp.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordFormError('Mật khẩu mới không được trùng với mật khẩu hiện tại.');
+      return;
+    }
+
+    try {
+      await changePasswordMutation.mutateAsync({
+        currentPassword,
+        newPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setIsPasswordPanelOpen(false);
+    } catch (err) {
+      setPasswordFormError(
+        err instanceof Error ? err.message : 'Không thể đổi mật khẩu. Vui lòng thử lại.'
       );
     }
   };
@@ -307,24 +351,10 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                     Đăng nhập thành viên
                   </button>
                 </div>
-              ) : accountBookingsQuery.isLoading ? (
-                <div className="p-8 text-center text-xs text-forest-900/65">
-                  Đang đồng bộ đơn đặt phòng từ tài khoản {guestAccount.phone}...
-                </div>
-              ) : accountBookings.length === 0 ? (
-                <div className="rounded-md border border-dashed border-champagne-500/45 bg-white/75 p-8 text-center space-y-2 my-6">
-                  <BookmarkIcon size={24} className="mx-auto text-champagne-700" />
-                  <p className="font-display text-base font-medium text-forest-950">
-                    Tài khoản {guestAccount.fullName} chưa có đơn nào
-                  </p>
-                  <p className="text-xs text-forest-900/65 leading-relaxed">
-                    Khi bạn đặt phòng bằng SĐT {guestAccount.phone}, mọi đơn sẽ hiển thị tại đây.
-                  </p>
-                </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="rounded-sm bg-champagne-100/80 border border-champagne-400/60 px-4 py-3 space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
+                  <div className="rounded-sm bg-champagne-100/80 border border-champagne-400/60 px-4 py-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-semibold text-forest-950">
                         {guestAccount.isVip && <StarIcon size={13} className="text-champagne-700" />}
                         <span>{guestAccount.fullName}</span>
@@ -341,9 +371,83 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                         Đặc quyền VIP: Giảm 10% tiền phòng khi đặt &amp; giữ phòng 6 giờ.
                       </p>
                     )}
+
+                    <div className="pt-2 border-t border-champagne-400/40 flex items-center justify-between">
+                      <span className="text-[11px] text-forest-900/65">Bảo mật tài khoản</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasswordFormError(null);
+                          setIsPasswordPanelOpen((prev) => !prev);
+                        }}
+                        className="text-[11px] font-semibold text-forest-950 underline underline-offset-4 hover:text-champagne-700 transition"
+                      >
+                        {isPasswordPanelOpen ? 'Đóng biểu mẫu' : 'Đổi mật khẩu'}
+                      </button>
+                    </div>
+
+                    {isPasswordPanelOpen && (
+                      <form
+                        onSubmit={(e) => void handleChangePasswordSubmit(e)}
+                        className="pt-2.5 border-t border-champagne-400/40 space-y-2.5"
+                      >
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          placeholder="Mật khẩu hiện tại"
+                          className="w-full min-h-[44px] px-3 py-2 rounded-sm border border-champagne-500/45 bg-white text-base sm:text-xs text-forest-950 placeholder:text-forest-900/45 outline-none focus:border-forest-800 transition"
+                        />
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                          className="w-full min-h-[44px] px-3 py-2 rounded-sm border border-champagne-500/45 bg-white text-base sm:text-xs text-forest-950 placeholder:text-forest-900/45 outline-none focus:border-forest-800 transition"
+                        />
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={confirmNewPassword}
+                          onChange={(e) => setConfirmNewPassword(e.target.value)}
+                          placeholder="Nhập lại mật khẩu mới"
+                          className="w-full min-h-[44px] px-3 py-2 rounded-sm border border-champagne-500/45 bg-white text-base sm:text-xs text-forest-950 placeholder:text-forest-900/45 outline-none focus:border-forest-800 transition"
+                        />
+                        {passwordFormError && (
+                          <div className="rounded-sm border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700 font-medium">
+                            {passwordFormError}
+                          </div>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={changePasswordMutation.isPending}
+                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-sm bg-[#091A13] hover:bg-forest-800 disabled:opacity-60 text-champagne-200 text-xs font-semibold uppercase tracking-[0.1em] transition"
+                        >
+                          {changePasswordMutation.isPending && <SpinnerIcon size={13} />}
+                          {changePasswordMutation.isPending ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+                        </button>
+                      </form>
+                    )}
                   </div>
 
-                  {accountBookings.map((b) => {
+                  {accountBookingsQuery.isLoading ? (
+                    <div className="p-8 text-center text-xs text-forest-900/65">
+                      Đang đồng bộ đơn đặt phòng từ tài khoản {guestAccount.phone}...
+                    </div>
+                  ) : accountBookings.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-champagne-500/45 bg-white/75 p-8 text-center space-y-2">
+                      <BookmarkIcon size={24} className="mx-auto text-champagne-700" />
+                      <p className="font-display text-base font-medium text-forest-950">
+                        Tài khoản {guestAccount.fullName} chưa có đơn nào
+                      </p>
+                      <p className="text-xs text-forest-900/65 leading-relaxed">
+                        Khi bạn đặt phòng bằng SĐT {guestAccount.phone}, mọi đơn sẽ hiển thị tại đây.
+                      </p>
+                    </div>
+                  ) : (
+                    accountBookings.map((b) => {
                     const st = STATUS_BADGE_MAP[b.status] ?? {
                       label: b.statusName,
                       textClass: 'text-forest-950',
@@ -400,7 +504,8 @@ export const GuestMyBookingsDrawer: React.FC = () => {
                         </div>
                       </div>
                     );
-                  })}
+                  })
+                  )}
                 </div>
               )
             ) : activeTab === 'saved' ? (

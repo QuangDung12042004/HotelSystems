@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using System.Net;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,7 +22,29 @@ builder.Services.AddApplication();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddInfrastructure(builder.Configuration);
+const string DevJwtSecretFallback = "K9#mP2$vX7@nL4!qR8&zT5wB3!cH6@dF";
+const string DevVietQrSecretFallback = "asa-vietqr-dev-secret-change-in-prod";
+
 string secretKey = builder.Configuration["JwtSettings:SecretKey"] ?? throw new InvalidOperationException("JWT Secret Key is not configured.");
+if (!builder.Environment.IsDevelopment())
+{
+    if (string.IsNullOrWhiteSpace(secretKey) ||
+        secretKey.Length < 32 ||
+        string.Equals(secretKey, DevJwtSecretFallback, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException(
+            "Production startup blocked: JwtSettings:SecretKey must be overridden via environment variable with at least 32 characters.");
+    }
+
+    string? webhookSecret = builder.Configuration["WebhookSettings:VietQrSecret"]?.Trim();
+    if (string.IsNullOrWhiteSpace(webhookSecret) ||
+        webhookSecret.Length < 24 ||
+        string.Equals(webhookSecret, DevVietQrSecretFallback, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException(
+            "Production startup blocked: WebhookSettings:VietQrSecret must be overridden via environment variable with at least 24 characters.");
+    }
+}
 
 builder.Services
     .AddAuthentication(options =>
@@ -59,13 +82,27 @@ builder.Services
             OnTokenValidated = async context =>
             {
                 string? role = context.Principal?.FindFirstValue(ClaimTypes.Role);
-                if (string.Equals(role, "Guest", StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-
                 string? sub = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
                     ?? context.Principal?.FindFirstValue("sub");
+
+                if (string.Equals(role, "Guest", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!Guid.TryParse(sub, out Guid guestId))
+                    {
+                        context.Fail("Token không chứa mã khách hàng hợp lệ.");
+                        return;
+                    }
+
+                    var guestDb = context.HttpContext.RequestServices.GetRequiredService<HotelDbContext>();
+                    bool guestActive = await guestDb.Guests
+                        .AsNoTracking()
+                        .AnyAsync(g => g.Id == guestId && !g.IsDeleted && g.PasswordHash != null, context.HttpContext.RequestAborted);
+                    if (!guestActive)
+                    {
+                        context.Fail("Tài khoản khách hàng không còn tồn tại hoặc đã bị vô hiệu hóa.");
+                    }
+                    return;
+                }
                 if (!Guid.TryParse(sub, out Guid userId))
                 {
                     context.Fail("Token không chứa mã nhân viên hợp lệ.");
@@ -129,11 +166,38 @@ await Hotel.Infrastructure.Persistence.DbInitializer.SeedAsync(app.Services);
 
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 2
 };
 forwardedHeadersOptions.KnownNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.IPv6Loopback, 128));
+forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("fc00::"), 7));
 app.UseForwardedHeaders(forwardedHeadersOptions);
+
+app.Use(async (context, next) =>
+{
+    string? incoming = context.Request.Headers["X-Correlation-Id"].FirstOrDefault()?.Trim();
+    if (!string.IsNullOrWhiteSpace(incoming) &&
+        incoming.Length <= 64 &&
+        incoming.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.'))
+    {
+        context.TraceIdentifier = incoming;
+    }
+
+    string traceId = context.TraceIdentifier;
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["X-Correlation-Id"] = traceId;
+        return Task.CompletedTask;
+    });
+
+    await next();
+});
 
 app.UseMiddleware<AsaExceptionMiddleware>();
 

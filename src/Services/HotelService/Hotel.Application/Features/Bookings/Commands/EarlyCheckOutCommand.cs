@@ -36,17 +36,20 @@ internal sealed class EarlyCheckOutCommandHandler : IRequestHandler<EarlyCheckOu
     private readonly IClock _clock;
     private readonly IBookingNotificationService? _notificationService;
     private readonly IRealtimeNotifier? _realtimeNotifier;
+    private readonly IPricingService? _pricingService;
 
     public EarlyCheckOutCommandHandler(
         IUnitOfWork unitOfWork,
         IClock clock,
         IBookingNotificationService? notificationService = null,
-        IRealtimeNotifier? realtimeNotifier = null)
+        IRealtimeNotifier? realtimeNotifier = null,
+        IPricingService? pricingService = null)
     {
         _unitOfWork = unitOfWork;
         _clock = clock;
         _notificationService = notificationService;
         _realtimeNotifier = realtimeNotifier;
+        _pricingService = pricingService;
     }
 
     public async Task Handle(EarlyCheckOutCommand request, CancellationToken cancellationToken)
@@ -62,64 +65,106 @@ internal sealed class EarlyCheckOutCommandHandler : IRequestHandler<EarlyCheckOu
             }
         }
 
-        var booking = await _unitOfWork.Bookings.GetWithFolioAsync(request.BookingId, cancellationToken)
-            ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
-
-        var room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
-            ?? throw new DomainException("Không tìm thấy thông tin phòng.");
-
         string staff = string.IsNullOrWhiteSpace(request.RecordedBy) ? "System" : request.RecordedBy.Trim();
+        Booking booking;
+        Room room;
 
-        booking.ShortenStay(request.ActualCheckOutDate, request.PenaltyAmount, staff);
-
-        if (request.PaymentMethod.HasValue)
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
         {
-            if (booking.BalanceDue > 0)
-            {
-                var settlement = new Payment(
-                    booking.Id,
-                    booking.BalanceDue,
-                    request.PaymentMethod.Value,
-                    PaymentType.Settlement,
-                    staff,
-                    note: "Thanh toán tất toán khi trả phòng sớm",
-                    transactionRef: request.TransactionRef,
-                    paidAtUtc: _clock.UtcNow);
+            booking = await _unitOfWork.Bookings.GetWithFolioAsync(request.BookingId, cancellationToken)
+                ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
 
-                booking.RecordPayment(settlement);
-            }
-            else if (booking.BalanceDue < 0)
-            {
-                var refund = new Payment(
-                    booking.Id,
-                    Math.Abs(booking.BalanceDue),
-                    request.PaymentMethod.Value,
-                    PaymentType.Refund,
-                    staff,
-                    note: "Hoàn trả phần tiền cọc dư do trả phòng sớm",
-                    transactionRef: request.TransactionRef,
-                    paidAtUtc: _clock.UtcNow);
+            await _unitOfWork.Bookings.LockRoomsForBookingAsync([booking.RoomId], cancellationToken);
 
-                booking.RecordPayment(refund);
+            room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
+                ?? throw new DomainException("Không tìm thấy thông tin phòng.");
+
+            DateTime oldCheckOutDate = booking.CheckOutDate.Date;
+            bool hadWeekendSurcharge = booking.FolioItems.Any(f =>
+                !f.IsDeleted &&
+                string.Equals(f.ReferenceCode, "WEEKEND", StringComparison.OrdinalIgnoreCase));
+
+            booking.ShortenStay(request.ActualCheckOutDate, request.PenaltyAmount, staff);
+
+            // Hoàn lại phụ thu cuối tuần (nếu có) cho những đêm Thứ 6 / Thứ 7 không còn lưu trú
+            if (_pricingService is not null && hadWeekendSurcharge && oldCheckOutDate > booking.CheckOutDate.Date)
+            {
+                var unusedPricing = _pricingService.CalculateStayPricing(
+                    booking.PricePerNight,
+                    booking.CheckOutDate.Date,
+                    oldCheckOutDate);
+                if (unusedPricing.WeekendSurchargeAmount > 0m)
+                {
+                    decimal reversal = Math.Min(unusedPricing.WeekendSurchargeAmount, booking.TotalAmount);
+                    if (reversal > 0m)
+                    {
+                        booking.AddFolioItem(new FolioItem(
+                            booking.Id,
+                            FolioItemType.Adjustment,
+                            $"Hoàn phụ thu cuối tuần ({unusedPricing.WeekendNights} đêm T6/T7 chưa lưu trú)",
+                            -reversal,
+                            referenceCode: "WEEKEND-ADJ",
+                            createdBy: staff));
+                    }
+                }
             }
+
+            if (request.PaymentMethod.HasValue)
+            {
+                if (booking.BalanceDue > 0)
+                {
+                    var settlement = new Payment(
+                        booking.Id,
+                        booking.BalanceDue,
+                        request.PaymentMethod.Value,
+                        PaymentType.Settlement,
+                        staff,
+                        note: "Thanh toán tất toán khi trả phòng sớm",
+                        transactionRef: request.TransactionRef,
+                        paidAtUtc: _clock.UtcNow);
+
+                    booking.RecordPayment(settlement);
+                }
+                else if (booking.BalanceDue < 0)
+                {
+                    var refund = new Payment(
+                        booking.Id,
+                        Math.Abs(booking.BalanceDue),
+                        request.PaymentMethod.Value,
+                        PaymentType.Refund,
+                        staff,
+                        note: "Hoàn trả phần tiền cọc dư do trả phòng sớm",
+                        transactionRef: request.TransactionRef,
+                        paidAtUtc: _clock.UtcNow);
+
+                    booking.RecordPayment(refund);
+                }
+            }
+
+            booking.CheckOutGuest(request.AllowUnpaidCheckOut, _clock.UtcNow);
+            room.CheckOut();
+
+            if (request.AllowUnpaidCheckOut)
+            {
+                await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
+                    staff,
+                    request.RecordedByRole ?? "Manager",
+                    "UnpaidCheckOutAllowed",
+                    "Booking",
+                    booking.BookingCode,
+                    $"Cho phép trả phòng sớm công nợ đơn {booking.BookingCode} với số dư còn lại {booking.BalanceDue:N0}đ.",
+                    occurredAtUtc: _clock.UtcNow), cancellationToken);
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
         }
-
-        booking.CheckOutGuest(request.AllowUnpaidCheckOut, _clock.UtcNow);
-        room.CheckOut();
-
-        if (request.AllowUnpaidCheckOut)
+        catch
         {
-            await _unitOfWork.AuditLogs.AddAsync(new AuditLog(
-                staff,
-                request.RecordedByRole ?? "Manager",
-                "UnpaidCheckOutAllowed",
-                "Booking",
-                booking.BookingCode,
-                $"Cho phép trả phòng sớm công nợ đơn {booking.BookingCode} với số dư còn lại {booking.BalanceDue:N0}đ.",
-                occurredAtUtc: _clock.UtcNow), cancellationToken);
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (_realtimeNotifier is not null)
         {

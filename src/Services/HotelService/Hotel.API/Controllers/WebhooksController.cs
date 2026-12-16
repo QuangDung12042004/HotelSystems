@@ -49,12 +49,26 @@ public class WebhooksController : ControllerBase
         }
 
         decimal effectiveAmount = payload.TransferAmount > 0m ? payload.TransferAmount : payload.Amount;
+        if (effectiveAmount <= 0m)
+        {
+            return BadRequest(new { message = "Số tiền chuyển khoản phải lớn hơn 0." });
+        }
+
         string effectiveContent = !string.IsNullOrWhiteSpace(payload.Content)
             ? payload.Content
             : (payload.Description ?? string.Empty);
-        string externalTxId = !string.IsNullOrWhiteSpace(payload.Id)
-            ? payload.Id
-            : (payload.ReferenceCode ?? $"TX-{Guid.NewGuid():N}");
+
+        string? externalTxId = !string.IsNullOrWhiteSpace(payload.Id)
+            ? payload.Id.Trim()
+            : (!string.IsNullOrWhiteSpace(payload.ReferenceCode) ? payload.ReferenceCode.Trim() : null);
+
+        if (string.IsNullOrWhiteSpace(externalTxId))
+        {
+            return BadRequest(new
+            {
+                message = "Thiếu mã giao dịch (id hoặc referenceCode) từ cổng thanh toán để đảm bảo chống cộng trùng."
+            });
+        }
 
         var result = await _sender.Send(new ProcessVietQrWebhookCommand(
             Provider: string.IsNullOrWhiteSpace(payload.Gateway) ? "VietQR" : payload.Gateway!,

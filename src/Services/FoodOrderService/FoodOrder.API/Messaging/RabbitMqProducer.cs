@@ -1,4 +1,4 @@
-﻿using RabbitMQ.Client;
+using RabbitMQ.Client;
 using System.Text;
 using System.Text.Json;
 
@@ -7,6 +7,7 @@ namespace FoodOrder.API.Messaging;
 public interface IRabbitMqProducer
 {
     void PublishRoomCharge(PosOrderChargedEvent chargeEvent);
+    void PublishRoomChargeRefund(PosOrderCancelledEvent cancelEvent);
 }
 
 public class RabbitMqProducer : IRabbitMqProducer, IDisposable
@@ -20,6 +21,7 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
     public const string ExchangeName = "asa_pms.pos.exchange";
     public const string QueueName = "pos_room_charges_queue";
     public const string RoutingKey = "pos.order.charged";
+    public const string RefundRoutingKey = "pos.order.cancelled";
 
     public RabbitMqProducer(IConfiguration configuration, ILogger<RabbitMqProducer> logger)
     {
@@ -104,6 +106,47 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
         _logger.LogInformation(
             "Đã bắn sự kiện POS {OrderCode} (Số tiền: {Amount}đ) cho Booking {BookingId} lên RabbitMQ.",
             chargeEvent.OrderCode, chargeEvent.TotalAmount, chargeEvent.BookingId);
+    }
+
+    public void PublishRoomChargeRefund(PosOrderCancelledEvent cancelEvent)
+    {
+        var connection = GetOrCreateConnection();
+        using var channel = connection.CreateModel();
+
+        channel.ExchangeDeclare(
+            exchange: ExchangeName,
+            type: ExchangeType.Direct,
+            durable: true,
+            autoDelete: false);
+
+        channel.QueueDeclare(
+            queue: QueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false);
+
+        channel.QueueBind(
+            queue: QueueName,
+            exchange: ExchangeName,
+            routingKey: RefundRoutingKey);
+
+        string jsonPayload = JsonSerializer.Serialize(cancelEvent);
+        byte[] body = Encoding.UTF8.GetBytes(jsonPayload);
+
+        var properties = channel.CreateBasicProperties();
+        properties.Persistent = true;
+        properties.ContentType = "application/json";
+        properties.MessageId = cancelEvent.EventId.ToString();
+
+        channel.BasicPublish(
+            exchange: ExchangeName,
+            routingKey: RefundRoutingKey,
+            basicProperties: properties,
+            body: body);
+
+        _logger.LogInformation(
+            "Đã bắn sự kiện hoàn hủy POS {OrderCode} (Hoàn: {Amount}đ) cho Booking {BookingId} lên RabbitMQ.",
+            cancelEvent.OrderCode, cancelEvent.RefundAmount, cancelEvent.BookingId);
     }
 
     public void Dispose()

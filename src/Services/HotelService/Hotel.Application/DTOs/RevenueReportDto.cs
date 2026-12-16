@@ -1,4 +1,4 @@
-﻿namespace Hotel.Application.DTOs;
+namespace Hotel.Application.DTOs;
 
 public record DailyRevenueItemDto(
     string Date,
@@ -36,4 +36,7 @@ public record RevenueReportDto(
     decimal PendingRevenue,
     IReadOnlyList<DailyRevenueItemDto> DailyBreakdown,
     IReadOnlyList<InvoiceSummaryDto> Invoices,
-    int NoShowCount = 0);
+    int NoShowCount = 0,
+    decimal ActualCollectedRevenue = 0m,
+    decimal OutstandingReceivable = 0m,
+    decimal RetainedCancellationRevenue = 0m);

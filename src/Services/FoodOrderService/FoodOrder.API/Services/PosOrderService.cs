@@ -17,7 +17,7 @@ public interface IPosOrderService
         string? authorizationHeader,
         CancellationToken ct = default);
     Task<PosOrder> UpdateOrderStatusAsync(Guid id, PosOrderStatus status, CancellationToken ct = default);
-    Task<PosOrder> CancelOrderAsync(Guid id, string? reason, CancellationToken ct = default);
+    Task<PosOrder> CancelOrderAsync(Guid id, string? reason, CancellationToken ct = default, string? authorizationHeader = null);
     Task<RetrySyncOrderResult> RetrySyncOrderAsync(Guid id, string? authorizationHeader, CancellationToken ct = default);
     Task<RetryAllFailedOrdersResponse> RetryAllFailedOrdersAsync(string? authorizationHeader, CancellationToken ct = default);
 }
@@ -196,12 +196,82 @@ public sealed class PosOrderService : IPosOrderService
         return order;
     }
 
-    public async Task<PosOrder> CancelOrderAsync(Guid id, string? reason, CancellationToken ct = default)
+    public async Task<PosOrder> CancelOrderAsync(
+        Guid id,
+        string? reason,
+        CancellationToken ct = default,
+        string? authorizationHeader = null)
     {
         var order = await _context.PosOrders
             .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == id, ct)
             ?? throw new KeyNotFoundException("Không tìm thấy đơn POS.");
+
+        if (order.Status == PosOrderStatus.Cancelled)
+            throw new InvalidOperationException("Đơn hàng đã được hủy trước đó.");
+
+        if (order.Status == PosOrderStatus.Completed)
+            throw new InvalidOperationException("Không thể hủy đơn hàng đã hoàn tất.");
+
+        if (order.PaymentMethod == PosPaymentMethod.ChargeToRoom &&
+            order.SyncStatus == OrderSyncStatus.Published &&
+            order.BookingId.HasValue)
+        {
+            var cancelEvent = new PosOrderCancelledEvent(
+                EventId: Guid.NewGuid(),
+                OrderId: order.Id,
+                OrderCode: order.OrderCode,
+                BookingId: order.BookingId.Value,
+                RoomNumber: order.RoomNumber,
+                RefundAmount: order.TotalAmount,
+                Reason: string.IsNullOrWhiteSpace(reason) ? "Nhân viên hủy đơn POS" : reason.Trim(),
+                OccurredAtUtc: DateTime.UtcNow);
+
+            bool refunded = false;
+
+            if (_hotelFallbackClient is not null)
+            {
+                var httpResult = await _hotelFallbackClient.TrySyncRoomChargeRefundAsync(
+                    cancelEvent,
+                    authorizationHeader,
+                    ct);
+
+                if (httpResult.RejectedByDomain)
+                {
+                    throw new InvalidOperationException(
+                        httpResult.ErrorMessage ??
+                        "Không thể hủy đơn POS vì phòng đã Check-out hoặc không còn lưu trú để trừ hóa đơn phòng.");
+                }
+
+                refunded = httpResult.Succeeded;
+            }
+
+            if (!refunded)
+            {
+                try
+                {
+                    _rabbitMqProducer.PublishRoomChargeRefund(cancelEvent);
+                    refunded = true;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Không thể đẩy sự kiện hoàn hủy đơn POS {OrderCode} lên RabbitMQ.",
+                        order.OrderCode);
+                }
+            }
+
+            if (!refunded)
+            {
+                throw new InvalidOperationException(
+                    "Không thể đồng bộ hoàn tiền hủy đơn POS sang HotelService lẫn RabbitMQ. Vui lòng thử lại sau.");
+            }
+
+            order.Cancel(reason, allowPublishedRoomRefund: true);
+            await _context.SaveChangesAsync(ct);
+            return order;
+        }
 
         order.Cancel(reason);
         await _context.SaveChangesAsync(ct);

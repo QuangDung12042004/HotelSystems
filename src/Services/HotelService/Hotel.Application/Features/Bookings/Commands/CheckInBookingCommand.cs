@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using Hotel.Application.Common.Interfaces;
 using Hotel.Domain.Entities;
 using Hotel.Domain.Enums;
@@ -48,64 +48,79 @@ namespace Hotel.Application.Features.Bookings.Commands
 
         public async Task Handle(CheckInBookingCommand request, CancellationToken cancellationToken)
         {
-            var booking = await _unitOfWork.Bookings.GetByIdAsync(request.BookingId, cancellationToken)
-                ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
+            Booking booking;
+            Room room;
 
-            var room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
-                ?? throw new DomainException($"Không tìm thấy phòng với mã {booking.RoomId}.");
-
-            Guest? guest = null;
-            bool isNewGuest = false;
-
-            if (booking.GuestId.HasValue)
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            try
             {
-                guest = await _unitOfWork.Guests.GetByIdAsync(booking.GuestId.Value, cancellationToken);
-            }
+                booking = await _unitOfWork.Bookings.GetByIdAsync(request.BookingId, cancellationToken)
+                    ?? throw new DomainException($"Không tìm thấy đơn đặt phòng với mã {request.BookingId}.");
 
-            if (guest is null)
-            {
-                guest = await _unitOfWork.Guests.GetByPhoneAsync(booking.GuestPhone, cancellationToken);
+                await _unitOfWork.Bookings.LockRoomsForBookingAsync([booking.RoomId], cancellationToken);
+
+                room = await _unitOfWork.Rooms.GetByIdAsync(booking.RoomId, cancellationToken)
+                    ?? throw new DomainException($"Không tìm thấy phòng với mã {booking.RoomId}.");
+
+                Guest? guest = null;
+                bool isNewGuest = false;
+
+                if (booking.GuestId.HasValue)
+                {
+                    guest = await _unitOfWork.Guests.GetByIdAsync(booking.GuestId.Value, cancellationToken);
+                }
+
                 if (guest is null)
                 {
-                    guest = new Guest(booking.GuestName, booking.GuestPhone);
-                    await _unitOfWork.Guests.AddAsync(guest, cancellationToken);
-                    isNewGuest = true;
-                }
-                booking.AssignGuest(guest.Id);
-            }
-
-            bool hasIdentityInput = request.IdentityType.HasValue || !string.IsNullOrWhiteSpace(request.IdentityNumber);
-            if (hasIdentityInput)
-            {
-                var docType = request.IdentityType ?? IdentityType.Cccd;
-                string rawDocNumber = request.IdentityNumber ?? string.Empty;
-
-                if (!string.IsNullOrWhiteSpace(rawDocNumber))
-                {
-                    var existingByDoc = await _unitOfWork.Guests.GetByIdentityNumberAsync(rawDocNumber, cancellationToken);
-                    if (existingByDoc is not null && existingByDoc.Id != guest.Id)
+                    guest = await _unitOfWork.Guests.GetByPhoneAsync(booking.GuestPhone, cancellationToken);
+                    if (guest is null)
                     {
-                        throw new DomainException(
-                            $"Số giấy tờ '{rawDocNumber.Trim().ToUpperInvariant()}' đã được đăng ký cho khách hàng khác ({existingByDoc.FullName}).");
+                        guest = new Guest(booking.GuestName, booking.GuestPhone);
+                        await _unitOfWork.Guests.AddAsync(guest, cancellationToken);
+                        isNewGuest = true;
+                    }
+                    booking.AssignGuest(guest.Id);
+                }
+
+                bool hasIdentityInput = request.IdentityType.HasValue || !string.IsNullOrWhiteSpace(request.IdentityNumber);
+                if (hasIdentityInput)
+                {
+                    var docType = request.IdentityType ?? IdentityType.Cccd;
+                    string rawDocNumber = request.IdentityNumber ?? string.Empty;
+
+                    if (!string.IsNullOrWhiteSpace(rawDocNumber))
+                    {
+                        var existingByDoc = await _unitOfWork.Guests.GetByIdentityNumberAsync(rawDocNumber, cancellationToken);
+                        if (existingByDoc is not null && existingByDoc.Id != guest.Id)
+                        {
+                            throw new DomainException(
+                                $"Số giấy tờ '{rawDocNumber.Trim().ToUpperInvariant()}' đã được đăng ký cho khách hàng khác ({existingByDoc.FullName}).");
+                        }
+                    }
+
+                    guest.UpdateIdentity(docType, rawDocNumber, request.Nationality, request.DateOfBirth);
+                    if (!isNewGuest)
+                    {
+                        _unitOfWork.Guests.Update(guest);
                     }
                 }
 
-                guest.UpdateIdentity(docType, rawDocNumber, request.Nationality, request.DateOfBirth);
-                if (!isNewGuest)
-                {
-                    _unitOfWork.Guests.Update(guest);
-                }
+                // Kiểm tra ngày nhận phòng + hỗ trợ Late Arrival trước 12:00 trưa ngày Check-out
+                booking.CheckInGuest(
+                    _clock.HotelLocalNow,
+                    request.AllowEarlyCheckIn,
+                    request.AllowLateCheckInOverride,
+                    _clock.UtcNow);
+                room.CheckIn();
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
             }
-
-            // Kiểm tra ngày nhận phòng + hỗ trợ Late Arrival trước 12:00 trưa ngày Check-out
-            booking.CheckInGuest(
-                _clock.HotelLocalNow,
-                request.AllowEarlyCheckIn,
-                request.AllowLateCheckInOverride,
-                _clock.UtcNow);
-            room.CheckIn();
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            catch
+            {
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                throw;
+            }
 
             if (_realtimeNotifier is not null)
             {

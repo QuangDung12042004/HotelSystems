@@ -1,4 +1,4 @@
-﻿namespace FoodOrder.API.Entities;
+namespace FoodOrder.API.Entities;
 
 public enum PosPaymentMethod
 {
@@ -116,7 +116,7 @@ public class PosOrder
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void Cancel(string? reason)
+    public void Cancel(string? reason, bool allowPublishedRoomRefund = false)
     {
         if (Status == PosOrderStatus.Cancelled)
             throw new InvalidOperationException("Đơn hàng đã được hủy trước đó.");
@@ -124,9 +124,13 @@ public class PosOrder
         if (Status == PosOrderStatus.Completed)
             throw new InvalidOperationException("Không thể hủy đơn hàng đã hoàn tất.");
 
-        if (PaymentMethod == PosPaymentMethod.ChargeToRoom && SyncStatus == OrderSyncStatus.Published)
+        if (!allowPublishedRoomRefund &&
+            PaymentMethod == PosPaymentMethod.ChargeToRoom &&
+            SyncStatus == OrderSyncStatus.Published)
+        {
             throw new InvalidOperationException(
                 "Đơn treo phòng này đã đồng bộ sang hóa đơn khách sạn (RabbitMQ) nên không thể tự hủy tại POS. Vui lòng điều chỉnh khi Check-out tại Lễ tân.");
+        }
 
         Status = PosOrderStatus.Cancelled;
         CancelReason = string.IsNullOrWhiteSpace(reason) ? "Nhân viên hủy đơn" : reason.Trim();
